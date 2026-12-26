@@ -1,8 +1,17 @@
 type params = { w : float; b : float }
+
 type batch = (float * float) list
+(** x * y pairs *)
 
-let loss (_ : params) (_ : batch) : float = failwith "0A: sum squared errors"
+let predict w b x : float = (w *. x) +. b
 
-let gradient (_ : params) (_ : batch) : params = failwith "0B: differentiate by hand"
+let loss ({ w; b } : params) (batch : batch) : float =
+  let y' = List.map (predict w b) (List.map fst batch) in
+  let errors = List.map2 ( -. ) (List.map snd batch) y' in
+  List.fold_left (fun acc x -> acc +. (x *. x)) 0. errors
 
-let step ~lr:(_ : float) (_ : params) (_ : batch) : params = failwith "0C: one update"
+let gradient (_ : params) (_ : batch) : params =
+  failwith "0B: differentiate by hand"
+
+let step ~lr:(_ : float) (_ : params) (_ : batch) : params =
+  failwith "0C: one update"
