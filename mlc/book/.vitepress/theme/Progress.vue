@@ -1,39 +1,31 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { withBase } from 'vitepress'
 import { data } from './exercises.data.js'
+import { marks, busy, error, refresh, mark } from './progress.js'
 
 defineProps({ exercise: String })
-const key = id => `plts:mlc:${id}`
-const done = ref([])
-const unavailable = ref(false)
-const next = computed(() => data.find(({ id }) => !done.value.includes(id)))
+const done = computed(() => data.filter(({ id }) => marks.value[id]).length)
+const next = computed(() => data.find(({ id }) => !marks.value[id]))
 onMounted(() => {
-  try {
-    done.value = data.filter(({ id }) => localStorage.getItem(key(id))).map(e => e.id)
-  } catch { unavailable.value = true }
+  refresh()
+  window.addEventListener('focus', refresh)
 })
-function mark(id, checked) {
-  done.value = checked ? [...done.value, id] : done.value.filter(item => item !== id)
-  try {
-    if (checked) localStorage.setItem(key(id), '1')
-    else localStorage.removeItem(key(id))
-  } catch { unavailable.value = true }
-}
+onUnmounted(() => window.removeEventListener('focus', refresh))
 </script>
 
 <template>
   <div v-if="exercise" class="checkpoint">
-    <label><input type="checkbox" :checked="done.includes(exercise)" @change="mark(exercise, $event.target.checked)"> I can explain {{ exercise }}</label>
+    <label><input type="checkbox" :disabled="busy || error" :checked="!!marks[exercise]" @click.prevent="mark(exercise, !marks[exercise])"> I can explain {{ exercise }}</label>
     <code>dune exec mlc/check.exe -- test {{ exercise }}</code>
   </div>
-  <section v-else class="resume">
-    <span>{{ done.length }} of {{ data.length }} exercises</span>
-    <progress :value="done.length" :max="data.length || 1" aria-label="Exercises complete" />
-    <a v-if="next" :href="withBase(`/${next.id[0]}.html#${next.id.toLowerCase()}`)">{{ done.length ? 'Continue' : 'Start' }} at {{ next.id }} · {{ next.title }} →</a>
+  <section v-else-if="!error" class="resume">
+    <span>{{ busy ? 'Loading progress…' : `Shared progress · ${done} of ${data.length} exercises` }}</span>
+    <progress :value="done" :max="data.length || 1" aria-label="Exercises complete" />
+    <a v-if="next" :href="withBase(`/${next.id[0]}.html#${next.id.toLowerCase()}`)">{{ done ? 'Continue' : 'Start' }} at {{ next.id }} · {{ next.title }} →</a>
     <a v-else :href="withBase('/review.html')">Prepare your chapter defense →</a>
   </section>
-  <small v-if="unavailable">Browser storage unavailable. Record progress in your notes.</small>
+  <small v-if="error" role="alert">Couldn't confirm shared progress. <button @click="refresh()"><u>Reload progress</u></button></small>
 </template>
 
 <style>

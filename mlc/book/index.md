@@ -31,7 +31,7 @@ Allow roughly 5–8 hours in total. After the defense, the next chapter will rep
 1. Predict an output or a failure before you implement. Each numbered exercise has a check with the same ID. A bare digit selects a chapter. `dune exec mlc/check.exe -- list` lists the checks.
 2. Keep the signatures at the lab boundary. Work in `mlc/`. Read the tests: they are examples of the contract, not the whole specification.
 3. Do the experiments too. A single correct update doesn't establish that a model can learn. Save the run command, evidence and one counterexample in your notes.
-4. Check off an exercise when you can explain it. The reader remembers checks in this browser on this origin. Keep durable notes alongside your code. Ask questions by ID, then use the same link to resume.
+4. Check off an exercise when you can explain it. Everyone with access to the shared reader sees the same marks. Return to the workbook to pick up at the first unchecked exercise. Ask questions by ID and keep notes alongside your code.
 
 Read [How to defend a change](./review.md) before the first review. You can use an LLM to implement. You own the reasoning. Use libraries for tooling, external references and data loading, but write the compiler, kernels, gradients and optimizer yourself or with your coding assistant. Keep numerical libraries out of the execution path.
 

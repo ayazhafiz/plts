@@ -12,7 +12,7 @@ dune exec mlc/check.exe -- test 0A
 
 Use `-- list` instead of `-- test 0A` to see all IDs. Use `-- test 0` for the chapter. Unfinished work stays outside `dune runtest`. Implement 0A–0C in [line.ml](line.ml) and 0D–0F in [network.ml](network.ml).
 
-Work directly on `ml-compiler-course`. Pull before editing, then commit and push your lab work for [office hours and design reviews](book/review.md). Use exercise IDs for questions. Browser checkmarks stay on your device.
+Work directly on `ml-compiler-course`. Pull before editing, then commit and push your lab work for [office hours and design reviews](book/review.md). Use exercise IDs for questions. The reader shares one checklist per portal, separate from Git. A checkmark means you're ready to explain the exercise, not that you passed a test.
 
 ## Maintaining the reader
 
@@ -23,4 +23,4 @@ npm --prefix mlc/book ci
 npm --prefix mlc/book run build
 ```
 
-The preview serves `mlc/book/.vitepress/dist`. Changes to OCaml alone need no rebuild.
+Serve the build behind an access-controlled portal with `PORT=8080 python3 mlc/book/serve.py /path/to/progress.sqlite`. Use a persistent database outside the repository and the served directory. Anyone who can open the portal can read and update the same marks. `GET /progress` returns the exercise IDs and their checked states. Changes to OCaml alone need no rebuild.
