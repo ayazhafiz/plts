@@ -7,14 +7,15 @@ let matmul (a : matrix) (b : matrix) : matrix =
   assert (Array.length a.(0) = nparams);
   let nr = Array.length a in
   let nc = Array.length b.(0) in
-  Array.init nr (fun i : float array ->
-      Array.init nc (fun j : float ->
-          let a_vals = a.(i) in
-          let result = ref 0. in
-          Array.iteri
-            (fun a_c av -> result := !result +. (av *. b.(a_c).(j)))
-            a_vals;
-          !result))
+  let c = Array.make_matrix nr nc 0. in
+  for i = 0 to nr - 1 do
+    for j = 0 to nparams - 1 do
+      for k = 0 to nc - 1 do
+        c.(i).(k) <- c.(i).(k) +. (a.(i).(j) *. b.(j).(k))
+      done
+    done
+  done;
+  c
 
 let matadd (a : matrix) (b : float array) : matrix =
   assert (Array.length a.(0) = Array.length b);
