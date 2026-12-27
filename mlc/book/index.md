@@ -4,6 +4,19 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 
 <Progress />
 
+## Chapter 2 · Tensor programs
+
+Read [why a matrix product needs one node](./2.md), then open `mlc/tensor.ml`. Your Chapter 1 graph now represents whole arrays. The goal is to generate the gradients you wrote by hand in 0E.
+
+| Sitting | Exercise | Evidence to keep |
+| --- | --- | --- |
+| 1 | [2A · Storage](./2.md#2a) | A coordinate that aliases a valid address by mistake |
+| 2 | [2B · Shape checking](./2.md#2b) | One graph checked at two batch sizes |
+| 3 | [2C · Execution](./2.md#2c) | A rectangular product and its transpose |
+| 4 | [2D · Broadcasting](./2.md#2d) | The reads that contribute to one bias gradient |
+| 5 | [2E · Differentiation](./2.md#2e) | A generated derivative with the right shape and value |
+| 6 | [2F · XOR](./2.md#2f) | Two optimized steps compared to Chapter 0 |
+
 ## Chapter 1 · Compiling gradients
 
 Start with [1A · Evaluate a shared program](./1.md#1a) beside `mlc/scalar.ml`. Run `dune exec mlc/check.exe -- test 1A` from the PLTS root. The starter fails at the first unfinished operation.

@@ -1,6 +1,15 @@
 (* Arithmetic lowers directly into Scalar once earlier names are in scope. *)
+type binding = Value of float | Shape of int list
+
+let has_shapes inputs = List.exists (function _, Shape _ -> true | _ -> false) inputs
+
+let dimension n =
+  if n < 1. || n >= float_of_int max_int || not (Float.is_integer n) then
+    failwith "expected a positive dimension";
+  int_of_float n
+
 type statement =
-  | Input of string * float
+  | Input of string * binding
   | Let of string * ((string -> Scalar.expr) -> Scalar.expr)
   | Grad of string list * string * string list
 
@@ -29,6 +38,7 @@ let lower (statements, outputs) =
     | Grad (names, loss, wrt) ->
         if List.length names <> List.length wrt then
           failwith "grad needs one result name per input";
+        if has_shapes !inputs then failwith "use Tensor.gradient for tensor inputs";
         List.iter2 bind names (Scalar.gradient (lookup loss) ~wrt:(List.map slot wrt)))
     statements;
   (List.rev !inputs, outputs, List.map lookup outputs)

@@ -1,6 +1,6 @@
 open Scalar
 
-let ir inputs outputs roots =
+let ir ?shape inputs outputs roots =
   let nodes, ident = schedule roots in
   let name e = Format.asprintf "%a" ident e.id in
   let line e =
@@ -9,8 +9,19 @@ let ir inputs outputs roots =
       | Const f -> Printf.sprintf "%.17g" f
       | Add (a, b) -> a ^ " + " ^ b
       | Mul (a, b) -> a ^ " * " ^ b
+      | Matmul (a, b) -> a ^ " @ " ^ b
+      | Transpose a -> "transpose " ^ a
+      | Relu a -> "relu " ^ a
+      | Positive a -> "positive " ^ a
+      | Expand (a, dims) | Sum_to (a, dims) ->
+          let op = match e.op with Expand _ -> "expand" | _ -> "sum_to" in
+          Printf.sprintf "%s %s [%s]" op a (String.concat "," (List.map string_of_int dims))
     in
-    name e ^ " = " ^ rhs
+    let annotation = match shape with
+      | None -> ""
+      | Some f -> " : [" ^ String.concat "," (List.map string_of_int (f e.id)) ^ "]"
+    in
+    name e ^ annotation ^ " = " ^ rhs
   in
   let results = List.map2 (fun label e -> label ^ "=" ^ name e) outputs roots in
   String.concat "\n" (Printf.sprintf "%d nodes" (List.length nodes)
@@ -25,11 +36,15 @@ let render source =
         (p.pos_cnum - p.pos_bol + 1) (Lexing.lexeme lex))
   in
   let inputs, outputs, raw = Source.lower program in
-  let env = Array.of_list (List.map snd inputs) in
+  let bindings = Array.of_list (List.map snd inputs) in
   let simple = simplify raw in
   let shared = cse simple in
-  let code = lazy (emit_c shared) in
+  let code = lazy (
+    if Source.has_shapes inputs then failwith "C emission requires scalar inputs";
+    emit_c shared) in
   let evaluate () =
+    let env = Array.map (function Source.Value f -> f | Shape _ ->
+      failwith "eval requires scalar values; use +shapes for tensor inputs") bindings in
     let row label values =
       let fields = List.map2 (Printf.sprintf "%s=%.9g") outputs values in
       label ^ ": " ^ String.concat ", " fields
@@ -42,6 +57,10 @@ let render source =
   let section line =
     let text = match line with
       | "# +ir -print" -> ir inputs outputs raw
+      | "# +shapes -print" ->
+          let dims = Array.map (function Source.Value _ -> [] | Shape s -> s) bindings in
+          let graph = Tensor.check dims raw in
+          ir ~shape:graph.shape inputs outputs raw
       | "# +simplify -print" -> ir inputs outputs simple
       | "# +cse -print" -> ir inputs outputs shared
       | "# +c -print" -> Lazy.force code
@@ -90,12 +109,12 @@ let () =
               write tmp actual;
               let cmd = Printf.sprintf "diff -u -- %s %s" (Filename.quote file) (Filename.quote tmp) in
               if Sys.command cmd > 1 then failwith "could not run diff")
-    with Failure msg | Sys_error msg ->
+    with Failure msg | Invalid_argument msg | Sys_error msg ->
       failed := true;
       Printf.eprintf "%s: %s\n" file msg
   in
   match !files, !mode with
   | [], `Print -> (try print_string (snapshot (In_channel.input_all stdin))
-                   with Failure msg -> prerr_endline msg; exit 1)
+                   with Failure msg | Invalid_argument msg -> prerr_endline msg; exit 1)
   | [], _ -> failwith "expected at least one snapshot file"
   | files, _ -> List.iter process (List.rev files); if !failed then exit 1

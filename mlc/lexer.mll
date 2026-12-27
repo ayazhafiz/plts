@@ -22,6 +22,9 @@ rule token = parse
   | '+' { PLUS }
   | '-' { MINUS }
   | '*' { TIMES }
+  | '@' { MATMUL }
+  | '[' { LBRACKET }
+  | ']' { RBRACKET }
   | '(' { LPAREN }
   | ')' { RPAREN }
   | eof { EOF }

@@ -3,6 +3,8 @@
 type tag = [ `Node of int | `Slot of int ] [@@deriving show]
 
 type 'a op = Slot of int | Const of float | Add of 'a * 'a | Mul of 'a * 'a
+  | Matmul of 'a * 'a | Transpose of 'a | Relu of 'a | Positive of 'a
+  | Expand of 'a * int list | Sum_to of 'a * int list
 [@@deriving show { with_path = false }, map]
 
 type expr = { id : tag; op : expr op } [@@deriving show { with_path = false }]
@@ -47,6 +49,8 @@ let eval (inp : float array) (e : expr) : float =
     | Const c -> c
     | Add (a, b) -> a +. b
     | Mul (a, b) -> a *. b
+    | Matmul _ | Transpose _ | Relu _ | Positive _ | Expand _ | Sum_to _ ->
+        invalid_arg "use Tensor.eval for tensor operations"
   in
   memo_fold apply e
 
@@ -57,7 +61,8 @@ let reverse_topo roots =
     if not (Hashtbl.mem visited e.id) then (
       (match e.op with
       | Slot _ | Const _ -> ()
-      | Add (a, b) | Mul (a, b) ->
+      | Transpose a | Relu a | Positive a | Expand (a, _) | Sum_to (a, _) -> walk a
+      | Add (a, b) | Mul (a, b) | Matmul (a, b) ->
           walk a;
           walk b);
       Hashtbl.replace visited e.id ();
@@ -69,12 +74,12 @@ let reverse_topo roots =
 let size roots = List.length (reverse_topo roots)
 
 (* 1B: return expressions, in the order of the requested input slots. *)
-let gradient (l : expr) ~(wrt : expr list) : expr list =
+let reverse ~zero ~pullback (l : expr) ~(wrt : expr list) : expr list =
   let rev = reverse_topo [ l ] in
   let grads = Hashtbl.create 10 in
-  let zero = const 0. in
   let one = const 1. in
-  let get_grad id = Hashtbl.find_opt grads id |> Option.value ~default:zero in
+  let get_grad id = match Hashtbl.find_opt grads id with
+    | Some g -> g | None -> zero id in
   let add_grad id e = Hashtbl.replace grads id (add (get_grad id) e) in
   add_grad l.id one;
 
@@ -96,11 +101,18 @@ let gradient (l : expr) ~(wrt : expr list) : expr list =
         | Mul (a, b) ->
             (*dl/da = dl/de * de/da; de/da = d/da (a*b) = b*)
             add_grad a.id (mul b dl_de);
-            add_grad b.id (mul a dl_de));
+            add_grad b.id (mul a dl_de)
+        | Matmul _ | Transpose _ | Relu _ | Positive _ | Expand _ | Sum_to _ ->
+            pullback ~add_grad e dl_de);
         go rest
   in
   go rev;
   List.map (fun e -> get_grad e.id) wrt
+
+let gradient l ~wrt =
+  let zero = const 0. in
+  reverse ~zero:(fun _ -> zero)
+    ~pullback:(fun ~add_grad:_ _ _ -> invalid_arg "use Tensor.gradient") l ~wrt
 
 let simplify roots =
   let fold_literals op f m n =
@@ -186,6 +198,8 @@ let emit_c (roots : expr list) : string =
     | Const f -> fprintf ppf "%h" f
     | Add (m, n) -> fprintf ppf "%a + %a" ident m.id ident n.id
     | Mul (m, n) -> fprintf ppf "%a * %a" ident m.id ident n.id
+    | Matmul _ | Transpose _ | Relu _ | Positive _ | Expand _ | Sum_to _ ->
+        invalid_arg "tensor loops are not implemented in the scalar backend"
   in
   let pp_expr ppf e = fprintf ppf "float %a = %a;" ident e.id op e.op in
   let pp_out ppf (i, e) = fprintf ppf "out[%d][0] = %a;" i ident e.id in

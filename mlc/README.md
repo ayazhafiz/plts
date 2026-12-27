@@ -1,6 +1,8 @@
 # Compiling a training step
 
-Read [Chapter 0](book/0.md) or [Chapter 1](book/1.md) in the shared course reader or directly here on GitHub. Both use the Markdown in `mlc/book/` on `ml-compiler-course`. You only need to run the labs locally.
+Read [Chapter 0](book/0.md), [Chapter 1](book/1.md) or [Chapter 2](book/2.md) in the shared course reader or directly here on GitHub. The reader uses the Markdown in `mlc/book/` on `ml-compiler-course`. You only need to run the labs locally.
+
+For 2A open [tensor.ml](tensor.ml) and run `dune exec mlc/check.exe -- test 2A`. The [matrix snapshot](test/matmul.mlc) uses shape-only inputs and `@` for matrix multiplication. After 2B, add `# +shapes -print` to inspect the checked source graph. C emission and `+eval` still require scalar programs.
 
 From the PLTS root on that branch, use an OCaml 4.14+ switch with Dune and Alcotest. Open [scalar.ml](scalar.ml) beside 1A. For 1D and the snapshots install `cc` (Clang or GCC); the checks compile and run your generated C99.
 

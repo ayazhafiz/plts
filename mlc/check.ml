@@ -138,7 +138,7 @@ let update () =
   Alcotest.(check bool) "original unchanged" true (m = example ());
   near "updated loss" 0.5568049 (Network.loss next x y)
 
-let xor () =
+let xor_fixture () =
   let rng = Random.State.make [| 8 |] in
   let weight _ = Random.State.float rng 1. -. 0.5 in
   let x = [| [| 0.; 0. |]; [| 0.; 1. |]; [| 1.; 0. |]; [| 1.; 1. |] |] in
@@ -147,8 +147,10 @@ let xor () =
   let b = Array.make 8 0. in
   let v = Array.init 8 (fun _ -> Array.init 1 weight) in
   let c = Array.make 1 0. in
-  let initial = Network.{ w; b; v; c } in
-  let lr = 0.1 in
+  x, y, Network.{ w; b; v; c }, 0.1
+
+let xor () =
+  let x, y, initial, lr = xor_fixture () in
   let run (name, alpha) =
     let rec train i params =
       if i = 10 || i = 100 || i mod 1000 = 0 then (
@@ -171,4 +173,4 @@ let () =
       ("0E", backward);
       case "0F" update;
       case "XOR" xor;
-    ] @ Scalar_checks.cases)
+    ] @ Scalar_checks.cases @ Tensor_checks.cases xor_fixture)

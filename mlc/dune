@@ -1,12 +1,12 @@
 (library
  (name scalar_lab)
  (wrapped false)
- (modules scalar c_runner)
+ (modules scalar tensor c_runner)
  (preprocess (pps ppx_deriving.show ppx_deriving.map)))
 
 (executable
  (name check)
- (modules check scalar_checks line network)
+ (modules check scalar_checks tensor_checks line network)
  (preprocess (pps ppx_deriving.show ppx_deriving.map))
  (libraries scalar_lab alcotest))
 

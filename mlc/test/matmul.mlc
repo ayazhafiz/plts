@@ -1,0 +1,25 @@
+# +ir -print
+# +cse -print
+input x [32,784]
+input w [784,128]
+let a = x @ w
+let b = x @ w
+let twice = a + b
+return a, twice
+
+> +ir -print
+> 5 nodes
+> s0 = input x
+> s1 = input w
+> n2 = s0 @ s1
+> n3 = s0 @ s1
+> n4 = n2 + n3
+> return a=n2, twice=n4
+
+> +cse -print
+> 4 nodes
+> s0 = input x
+> s1 = input w
+> n2 = s0 @ s1
+> n3 = n2 + n2
+> return a=n2, twice=n3
