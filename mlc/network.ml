@@ -43,6 +43,10 @@ let ( *~ ) = matmul
 let ( +~ ) = matadd
 let ( -~ ) = matsub
 let matmap f (a : matrix) : matrix = Array.map (Array.map f) a
+
+let matmapi (f : int -> int -> float -> float) (a : matrix) : matrix =
+  Array.mapi (fun i row -> Array.mapi (fun j x -> f i j x) row) a
+
 let matnrow a = Array.length a
 let matncol a = Array.length a.(0)
 
@@ -93,7 +97,9 @@ let gradient ({ w; b; v; c } : params) (x : matrix) (y : matrix) : params =
   let h = matmap relu z in
   let p = (h *~ v) +~ c in
   let e = p -~ y in
-  let d = e *~ mattrans v |> matmap (fun x -> if x > 0. then x else 0.) in
+  let d =
+    e *~ mattrans v |> matmapi (fun i j x -> if h.(i).(j) > 0. then x else 0.)
+  in
   let dl_dv = mattrans h *~ e in
   let dl_dc = matsumrows e in
   let dl_dw = mattrans x *~ d in
