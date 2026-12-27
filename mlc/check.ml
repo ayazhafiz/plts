@@ -60,10 +60,41 @@ let check_gradient (m : Network.params) x y =
   Array.iteri (fun i r -> row (Printf.sprintf "v[%d]" i) r g.v.(i)) m.v;
   row "c" m.c g.c
 
-let backward () =
-  check_gradient (example ()) x y;
-  check_gradient (two_outputs ()) inputs
-    [| [| 0.; 1. |]; [| 2.; 1. |]; [| 8.; -4. |] |]
+let backward =
+  let test name = Alcotest.test_case name `Quick in
+  let vector = Alcotest.(array (float 1e-6)) in
+  let matrix = Alcotest.array vector in
+  let targets = [| [| 0.; 1. |]; [| 2.; 1. |]; [| 8.; -4. |] |] in
+  let errors = [| [| 0.5; 0. |]; [| 1.5; -2. |]; [| 1.5; -1. |] |] in
+  [ test "prediction errors: P - Y" (fun () ->
+        let p = Network.predict (two_outputs ()) inputs in
+        Alcotest.check matrix "E" errors (Network.matsub p targets));
+    test "transpose: examples become columns" (fun () ->
+        Alcotest.check matrix "E transposed"
+          [| [| 0.5; 1.5; 1.5 |]; [| 0.; -2.; -1. |] |]
+          (Network.mattrans errors));
+    test "bias: sum over examples" (fun () ->
+        Alcotest.check vector "one sum per output" [| 3.5; -3. |]
+          (Network.matsumrows errors));
+    test "output layer: dV and dc" (fun () ->
+        let g = Network.gradient (two_outputs ()) inputs targets in
+        Alcotest.check matrix "dV" [| [| 6.; -5. |] |] g.v;
+        Alcotest.check vector "dc" [| 3.5; -3. |] g.c);
+    test "incoming hidden gradient: E times V transposed" (fun () ->
+        let v = (example ()).v in
+        Alcotest.check matrix "dH before ReLU"
+          [| [| 1.; -2.; 1. |]; [| -1.; 2.; -1. |] |]
+          (Network.matmul [| [| 1. |]; [| -1. |] |] (Network.mattrans v)));
+    test "ReLU backward: positive, negative and zero inputs" (fun () ->
+        (* One example makes db exactly the single row of dZ. *)
+        let m = Network.{ w = [| [| 2.; -1.; 0. |] |]; b = [| 0.; 0.; 0. |];
+                          v = [| [| -2. |]; [| 3. |]; [| 1. |] |]; c = [| 0. |] } in
+        let g = Network.gradient m [| [| 1. |] |] [| [| -5. |] |] in
+        Alcotest.check vector "dZ for Z = [2, -1, 0], dH = [-2, 3, 1]"
+          [| -2.; 0.; 0. |] g.b);
+    test "finite differences: one output" (fun () -> check_gradient (example ()) x y);
+    test "finite differences: two outputs" (fun () ->
+        check_gradient (two_outputs ()) inputs targets) ]
 
 let update () =
   let m = example () in
@@ -74,4 +105,4 @@ let update () =
 let () =
   Alcotest.run "mlc"
     [ case "0A" line_loss; case "0B" line_gradient; case "0C" line_step;
-      case "0D" forward; case "0E" backward; case "0F" update ]
+      case "0D" forward; ("0E", backward); case "0F" update ]
