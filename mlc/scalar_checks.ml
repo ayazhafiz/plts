@@ -61,6 +61,27 @@ let rewrites =
         near "still a square" 25. (eval [| 2.; 3. |] g);
         Alcotest.(check int) "two inputs, add, multiply" 4 (size [ g ]);
         Alcotest.(check int) "stable size" 4 (size [ simplify g ]));
+    test "repeated squaring: graph sizes" (fun () ->
+        let x = input 0 in
+        let rec square n s =
+          if n = 0 then s else square (n - 1) (mul s s)
+        in
+        Printf.printf "\nDepth  Original  Gradient  Simplified\n%!";
+        List.iter (fun depth ->
+            let root = square depth x in
+            let dx = List.hd (gradient root ~wrt:[ x ]) in
+            let reduced = simplify dx in
+            let before = size [ dx ] and after = size [ reduced ] in
+            Printf.printf "%5d  %8d  %8d  %10d\n%!" depth (size [ root ]) before after;
+            if after > before then
+              Alcotest.failf "Depth %d: graph grew; check for lost sharing" depth;
+            (* At x = 1, the derivative of x^(2^depth) is 2^depth. *)
+            let expected = Float.ldexp 1. depth in
+            let original = eval [| 1. |] dx and simplified = eval [| 1. |] reduced in
+            if original <> expected || simplified <> expected then
+              Alcotest.failf "Depth %d: expected %.17g, got %.17g before and %.17g after"
+                depth expected original simplified)
+          [ 4; 8; 16; 32 ]);
   ]
 
 (* Compile once and call the same generated function with several bindings. *)
