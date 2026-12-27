@@ -5,7 +5,7 @@ Read [Chapter 0](book/0.md) or [Chapter 1](book/1.md) in the shared course reade
 From the PLTS root on that branch, use an OCaml 4.14+ switch with Dune and Alcotest. Open [scalar.ml](scalar.ml) beside 1A. Its first check fails on purpose. For 1D install `cc` (Clang or GCC); the check compiles and runs your generated C99.
 
 ```sh
-opam install dune alcotest
+opam install dune alcotest ppx_deriving
 eval $(opam env)
 dune exec mlc/check.exe -- test 1A
 ```
@@ -13,6 +13,19 @@ dune exec mlc/check.exe -- test 1A
 Use `-- list` to see all IDs, `-- test 1` for the compiler labs, and `-- test 0` for your references in [line.ml](line.ml) and [network.ml](network.ml). Unfinished work stays outside `dune runtest`.
 
 Work directly on `ml-compiler-course`. Pull before editing, then commit and push your lab work for [office hours and design reviews](book/review.md). Use exercise IDs for questions. The reader shares one checklist per portal, separate from Git. A checkmark means you're ready to explain the exercise, not that you passed a test.
+
+## Inline debugging
+
+Use `--verbose` to see stderr during a test: `dune exec mlc/check.exe -- test 1B 0 --verbose`.
+`Scalar.dbg` prints its argument and returns it unchanged. Inside `scalar.ml`:
+
+```ocaml
+type state = Pending | Ready of int [@@deriving show]
+let state = Ready 3 |> dbg show_state
+let ids = [1; 2] |> dbg [%show: int list]
+```
+
+Use `dbg show_expr` for small expressions. It prints both operands recursively, even when they share a definition. For large graphs use `List.iter Debug.node nodes` to print just the immediate operand IDs in your traversal order.
 
 ## Maintaining the reader
 

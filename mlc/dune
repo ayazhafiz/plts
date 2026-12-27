@@ -1,3 +1,4 @@
 (executable
  (name check)
+ (preprocess (pps ppx_deriving.show))
  (libraries alcotest))

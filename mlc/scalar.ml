@@ -6,6 +6,11 @@ and op =
   | Const of float
   | Add of expr * expr
   | Mul of expr * expr
+[@@deriving show { with_path = false }]
+
+let dbg show value =
+  prerr_endline (show value);
+  value
 
 module Debug = struct
   let log fmt = Printf.ksprintf prerr_endline fmt
