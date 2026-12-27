@@ -106,5 +106,11 @@ let gradient ({ w; b; v; c } : params) (x : matrix) (y : matrix) : params =
   let dl_db = matsumrows d in
   { w = dl_dw; b = dl_db; v = dl_dv; c = dl_dc }
 
-let step ~lr:(_ : float) (_ : params) (_ : matrix) (_ : matrix) : params =
-  failwith "0F: simultaneous update"
+let step ~(lr : float) (params : params) (x : matrix) (y : matrix) : params =
+  let dp = gradient params x y in
+  {
+    w = params.w -~ matmap (fun x -> x *. lr) dp.w;
+    b = Array.mapi (fun i x -> x -. (dp.b.(i) *. lr)) params.b;
+    v = params.v -~ matmap (fun x -> x *. lr) dp.v;
+    c = Array.mapi (fun i x -> x -. (dp.c.(i) *. lr)) params.c;
+  }
