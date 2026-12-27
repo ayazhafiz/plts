@@ -42,17 +42,17 @@ let eval (inp : float array) (e : expr) : float =
 let size (es : expr list) : int =
   let visited = Hashtbl.create 10 in
   let rec walk { id; op } =
-    if Hashtbl.mem visited id then 0
+    if Hashtbl.mem visited id then ()
     else (
       Hashtbl.add visited id ();
-      let within =
-        match op with
-        | Slot _ | Const _ -> 0
-        | Add (a, b) | Mul (a, b) -> walk a + walk b
-      in
-      within + 1)
+      match op with
+      | Slot _ | Const _ -> ()
+      | Add (a, b) | Mul (a, b) ->
+          walk a;
+          walk b)
   in
-  List.fold_left (fun acc e -> acc + walk e) 0 es
+  List.iter walk es;
+  Hashtbl.length visited
 
 (* 1B: return expressions, in the order of the requested input slots. *)
 let gradient (_ : expr) ~wrt:(_ : expr list) : expr list =
