@@ -47,7 +47,7 @@ let eval (inp : float array) (e : expr) : float =
   in
   eval e
 
-let topo e =
+let reverse_topo e =
   let visited = Hashtbl.create 10 in
   let sort = ref [] in
   let rec walk e =
@@ -61,7 +61,7 @@ let topo e =
       sort := e :: !sort)
   in
   walk e;
-  List.rev !sort
+  !sort
 
 let size (es : expr list) : int =
   let visited = Hashtbl.create 10 in
@@ -79,7 +79,7 @@ let size (es : expr list) : int =
 
 (* 1B: return expressions, in the order of the requested input slots. *)
 let gradient (l : expr) ~(wrt : expr list) : expr list =
-  let rev = topo l |> List.rev in
+  let rev = reverse_topo l in
   let grads = Hashtbl.create 10 in
   let zero = const 0. in
   let one = const 1. in
@@ -90,11 +90,10 @@ let gradient (l : expr) ~(wrt : expr list) : expr list =
   let rec go = function
     | [] -> ()
     | e :: rest ->
-        let _ = dbg show_expr e in
         let dl_de = Hashtbl.find grads e.id in
         (match e.op with
         | Slot _ ->
-            (*dl/dx = dl/de * de/dx; de/dx = 0*)
+            (*dl/dx = dl/de * de/dx; de/dx = 1; nothing to propagate*)
             ()
         | Const _ ->
             (*dl/dx = dl/de * de/dx; de/dx = 0*)
