@@ -1,11 +1,27 @@
 (* 1A: choose a representation. A binding supplies a value for an input slot. *)
-type expr = unit
+type expr =
+  | Slot of int
+  | Const of float
+  | Add of expr * expr
+  | Mul of expr * expr
 
-let input (_ : int) : expr = failwith "1A: input slot"
-let const (_ : float) : expr = failwith "1A: constant"
-let add (_ : expr) (_ : expr) : expr = failwith "1A: add"
-let mul (_ : expr) (_ : expr) : expr = failwith "1A: multiply"
-let eval (_ : float array) (_ : expr) : float = failwith "1A: interpreter"
+let input (x : int) : expr =
+  if x < 0 then raise (Invalid_argument "x must be >= 0");
+  Slot x
+
+let const (c : float) : expr = Const c
+let add (a : expr) (b : expr) : expr = Add (a, b)
+let mul (a : expr) (b : expr) : expr = Mul (a, b)
+
+let eval (inp : float array) (e : expr) : float =
+  let rec eval = function
+    | Slot n -> inp.(n)
+    | Const c -> c
+    | Add (a, b) -> eval a +. eval b
+    | Mul (a, b) -> eval a *. eval b
+  in
+  eval e
+
 let size (_ : expr list) : int = failwith "1A: count distinct reachable nodes"
 
 (* 1B: return expressions, in the order of the requested input slots. *)
