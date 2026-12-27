@@ -39,24 +39,29 @@ let eval (inp : float array) (e : expr) : float =
   in
   eval e
 
+let topo sort e =
+  let rec walk e =
+    (if not (Hashtbl.mem sort e.id) then
+       match e.op with
+       | Slot _ | Const _ -> ()
+       | Add (a, b) | Mul (a, b) ->
+           walk a;
+           walk b);
+    Hashtbl.replace sort e.id e
+  in
+  walk e
+
 let size (es : expr list) : int =
   let visited = Hashtbl.create 10 in
-  let rec walk { id; op } =
-    if Hashtbl.mem visited id then ()
-    else (
-      Hashtbl.add visited id ();
-      match op with
-      | Slot _ | Const _ -> ()
-      | Add (a, b) | Mul (a, b) ->
-          walk a;
-          walk b)
-  in
-  List.iter walk es;
+  List.iter (topo visited) es;
   Hashtbl.length visited
 
 (* 1B: return expressions, in the order of the requested input slots. *)
-let gradient (_ : expr) ~wrt:(_ : expr list) : expr list =
-  failwith "1B: reverse mode"
+let gradient (l : expr) ~(_wrt : expr list) : expr list =
+  let sort = Hashtbl.create 10 in
+  topo sort l;
+  let _sort = Hashtbl.to_seq_values sort |> List.of_seq |> List.rev in
+  []
 
 let simplify (_ : expr) : expr = failwith "1C: simplify the graph"
 
