@@ -1,25 +1,20 @@
-type matrix = float array array [@@deriving show]
+type matrix = float array array
 type params = { w : matrix; b : float array; v : matrix; c : float array }
 
 let matmul (a : matrix) (b : matrix) : matrix =
-  Fmt.pr "%a@." Fmt.(Dump.array (Dump.array float)) a;
-  Fmt.pr "%a@." Fmt.(Dump.array (Dump.array float)) b;
   (* a = [5x10]; b = [10x2]; c = [5x2] *)
+  let nparams = Array.length b in
+  assert (Array.length a.(0) = nparams);
   let nr = Array.length a in
   let nc = Array.length b.(0) in
-  let c : matrix = Array.make_matrix nr nc 0. in
-  for i = 0 to nr - 1 do
-    let a_s = Array.get a i |> Array.to_list in
-    Fmt.pr "as=%a@." Fmt.(Dump.list float) a_s;
-    for n_col = 0 to nc - 1 do
-      let b_s = List.mapi (fun b_row _ -> b.(b_row).(n_col)) a_s in
-      let result =
-        List.fold_left2 (fun acc a b -> acc +. (a *. b)) 0. a_s b_s
-      in
-      c.(i).(n_col) <- result
-    done
-  done;
-  c
+  Array.init nr (fun i : float array ->
+      Array.init nc (fun j : float ->
+          let a_vals = a.(i) in
+          let result = ref 0. in
+          Array.iteri
+            (fun a_c av -> result := !result +. (av *. b.(a_c).(j)))
+            a_vals;
+          !result))
 
 let matadd (a : matrix) (b : float array) : matrix =
   assert (Array.length a.(0) = Array.length b);
