@@ -66,22 +66,41 @@ let rewrites =
         let rec square n s =
           if n = 0 then s else square (n - 1) (mul s s)
         in
-        Printf.printf "\nDepth  Original  Gradient  Simplified\n%!";
+        Printf.printf "\nDepth  Original  Gradient  Simplified  After CSE\n%!";
         List.iter (fun depth ->
             let root = square depth x in
             let dx = List.hd (gradient root ~wrt:[ x ]) in
             let reduced = simplify dx in
+            let shared = List.hd (cse [ reduced ]) in
             let before = size [ dx ] and after = size [ reduced ] in
-            Printf.printf "%5d  %8d  %8d  %10d\n%!" depth (size [ root ]) before after;
+            Printf.printf "%5d  %8d  %8d  %10d  %9d\n%!" depth (size [ root ]) before after (size [ shared ]);
             if after > before then
               Alcotest.failf "Depth %d: graph grew; check for lost sharing" depth;
             (* At x = 1, the derivative of x^(2^depth) is 2^depth. *)
             let expected = Float.ldexp 1. depth in
-            let original = eval [| 1. |] dx and simplified = eval [| 1. |] reduced in
-            if original <> expected || simplified <> expected then
-              Alcotest.failf "Depth %d: expected %.17g, got %.17g before and %.17g after"
-                depth expected original simplified)
+            List.iter (fun (stage, g) ->
+                let actual = eval [| 1. |] g in
+                if actual <> expected then
+                  Alcotest.failf "Depth %d (%s): expected %.17g, got %.17g"
+                    depth stage expected actual)
+              [ ("gradient", dx); ("simplified", reduced); ("CSE", shared) ])
           [ 4; 8; 16; 32 ]);
+    test "keep overflowing sums and products explicit" (fun () ->
+        let big = const max_float in
+        Alcotest.(check int) "sum" 2 (size [ simplify (add big big) ]);
+        Alcotest.(check int) "product" 3 (size [ simplify (mul big (const 2.)) ]));
+    test "CSE shares nested operations across roots without reordering" (fun () ->
+        let x = input 0 and y = input 1 in
+        let term a b = add (mul a b) (const 1.) in
+        let roots = cse [ term x y; x; term x y; term y x ] in
+        Alcotest.(check int) "two inputs, one literal, two products, two sums" 7 (size roots);
+        Alcotest.(check (list (float 1e-6))) "output order and multiplicity"
+          [ 7.; 2.; 7.; 7. ] (List.map (eval [| 2.; 3. |]) roots));
+    test "CSE preserves literal bits" (fun () ->
+        let bits = [ 0L; Int64.min_int; 0x7ff8000000000001L; 0x7ff8000000000002L ] in
+        let roots = cse (List.map (fun b -> const (Int64.float_of_bits b)) bits) in
+        Alcotest.(check (list int64)) "signed zeros and NaN payloads" bits
+          (List.map (fun e -> Int64.bits_of_float (eval [||] e)) roots));
   ]
 
 (* Compile once and call the same generated function with several bindings. *)
