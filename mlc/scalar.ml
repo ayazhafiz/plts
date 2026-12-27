@@ -193,4 +193,4 @@ let emit_c (roots : expr list) : string =
     (pp_print_list ~pp_sep:pp_print_cut pp_out)
     (List.mapi (fun i e -> (i, e)) roots);
   pp_print_flush ppf ();
-  Buffer.contents buf |> dbg Fun.id
+  Buffer.contents buf
