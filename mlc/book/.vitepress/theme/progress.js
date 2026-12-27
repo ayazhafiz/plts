@@ -2,16 +2,22 @@ import { ref } from 'vue'
 import { data } from './exercises.data.js'
 
 export const marks = ref({})
+export const answers = ref({})
 export const busy = ref(true)
 export const error = ref(false)
 
-async function write(id, checked, importing = false) {
+async function write(path, value, importing = false) {
   const headers = { 'Content-Type': 'application/json' }
   if (importing) headers['If-None-Match'] = '*'
-  const response = await fetch(`/progress/${id}`, {
-    method: 'PUT', headers, body: JSON.stringify(checked)
+  const response = await fetch(path, {
+    method: 'PUT', headers, body: JSON.stringify(value)
   })
   if (!response.ok) throw new Error('Could not save progress')
+}
+
+export async function saveAnswer(id, text) {
+  if (!import.meta.env.DEV) await write(`/answers/${id}`, text)
+  answers.value[id] = text
 }
 
 export function refresh() {
@@ -28,19 +34,24 @@ export async function mark(id, checked) {
       if (id) marks.value[id] = checked
       return
     }
-    if (id) await write(id, checked)
+    if (id) await write(`/progress/${id}`, checked)
     for (const exercise of data) {
+      if (exercise.defense) continue
       const key = `plts:mlc:${exercise.id}`
       let local
       try { local = localStorage.getItem(key) } catch { break }
       if (local) {
-        await write(exercise.id, true, true)
+        await write(`/progress/${exercise.id}`, true, true)
         localStorage.removeItem(key)
       }
     }
-    const response = await fetch('/progress', { cache: 'no-store' })
-    if (!response.ok) throw new Error('Could not load progress')
-    marks.value = await response.json()
+    const [progress, saved] = await Promise.all(['/progress', '/answers'].map(async path => {
+      const response = await fetch(path, { cache: 'no-store' })
+      if (!response.ok) throw new Error('Could not load progress')
+      return response.json()
+    }))
+    marks.value = progress
+    answers.value = saved
     error.value = false
   } catch {
     error.value = true

@@ -4,19 +4,34 @@
  (modules scalar tensor c_runner)
  (preprocess (pps ppx_deriving.show ppx_deriving.map)))
 
+(library
+ (name snapshot)
+ (modules snapshot lexer parser source)
+ (libraries scalar_lab))
+
+; Embed the lab fixture so check works from any working directory.
+(rule
+ (target typed_fixture.ml)
+ (action
+  (with-stdout-to %{target}
+   (progn
+    (echo "let text = {mlc|")
+    (cat %{dep:test/tensor/typed.mlc})
+    (echo "|mlc}")))))
+
 (executable
  (name check)
- (modules check scalar_checks tensor_checks line network)
+ (modules check scalar_checks tensor_checks typed_fixture line network)
  (preprocess (pps ppx_deriving.show ppx_deriving.map))
- (libraries scalar_lab alcotest))
+ (libraries scalar_lab snapshot alcotest))
 
 (ocamllex lexer)
 (ocamlyacc parser)
 
 (executable
  (name golden)
- (modules golden lexer parser source)
- (libraries scalar_lab))
+ (modules golden)
+ (libraries snapshot))
 
 (rule
  (alias runtest)

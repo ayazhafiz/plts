@@ -5,6 +5,14 @@ open Scalar_checks
 let dims = Alcotest.(check (list int))
 let buffers = Alcotest.(check (list (array (float 1e-7))))
 
+(* Alcotest captures each case's output and exits after reporting results. *)
+let observations = Buffer.create 256
+let observe fmt = Printf.bprintf observations fmt
+let () = at_exit (fun () -> Buffer.output_buffer stderr observations)
+
+let values a =
+  "[" ^ String.concat "," (Array.to_list (Array.map (Printf.sprintf "%.9g") a)) ^ "]"
+
 let shapes inputs roots expected =
   let graph = check inputs roots in
   List.iter2
@@ -18,9 +26,12 @@ let layout =
         dims "scalar strides" [] (strides []);
         Alcotest.(check int) "scalar address" 0 (offset [] []);
         let s = [ 2; 3; 4 ] in
-        Alcotest.(check int) "volume" 24 (numel s);
-        dims "strides" [ 12; 4; 1 ] (strides s);
-        Alcotest.(check int) "address" 18 (offset s [ 1; 1; 2 ]));
+        let n = numel s and steps = strides s and i = offset s [ 1; 1; 2 ] in
+        observe "2A  [2,3,4]: numel=%d strides=[%s] offset[1,1,2]=%d\n" n
+          (String.concat "," (List.map string_of_int steps)) i;
+        Alcotest.(check int) "volume" 24 n;
+        dims "strides" [ 12; 4; 1 ] steps;
+        Alcotest.(check int) "address" 18 i);
     test "reject wraparound, bad axes and bad ranks" (fun () ->
         Alcotest.(check int) "largest valid size" max_int (numel [ max_int ]);
         List.iter
@@ -55,6 +66,15 @@ let typing =
             matmul a b; add a b; mul a (const 1.); transpose (const 0.); input 2;
           ];
         invalid (fun () -> check [| [ 2; 0 ] |] [ a ]));
+    test "typed matrix product snapshot" (fun () ->
+        let actual = Snapshot.render_file Typed_fixture.text in
+        let ir =
+          String.split_on_char '\n' actual
+          |> List.filter (String.starts_with ~prefix:"> ")
+          |> String.concat "\n"
+        in
+        observe "2B  %s\n" ir;
+        Alcotest.(check string) "typed IR" Typed_fixture.text actual);
   ]
 
 let forward =
@@ -69,9 +89,15 @@ let forward =
         in
         let run x = eval [| x; [| 1.; -2.; 3. |] |] g in
         let v = [| 6.; -4. |] in
+        let actual = run [| 1.; 2.; 3.; 0.; 2.; 0. |] in
+        (match actual with
+        | p :: _ :: r :: mask :: _ ->
+            observe "2C  x @ w=%s relu=%s positive=%s\n" (values p) (values r)
+              (values mask)
+        | _ -> ());
         buffers "negative"
           [ v; v; [| 6.; 0. |]; [| 1.; 0. |]; v ]
-          (run [| 1.; 2.; 3.; 0.; 2.; 0. |]);
+          actual;
         let z = [| 0.; 0. |] in
         buffers "zero" [ z; z; z; z; z ] (run (Array.make 6 0.));
         invalid (fun () -> run [| 0. |]));
@@ -95,9 +121,11 @@ let movement =
   [
     test "repeat a row, sum columns, sum rows, sum all" (fun () ->
         let a = input 0 and b = input 1 in
-        let z = add a (expand b [ 2; 3 ]) in
+        let bias = expand b [ 2; 3 ] in
+        let z = add a bias in
         let roots =
           [
+            bias;
             z;
             sum_to z [ 1; 3 ];
             sum_to z [ 2; 1 ];
@@ -106,18 +134,27 @@ let movement =
           ]
         in
         let env = [| [ 2; 3 ]; [ 1; 3 ] |] in
-        shapes env roots [ [ 2; 3 ]; [ 1; 3 ]; [ 2; 1 ]; []; [ 2; 1 ] ];
+        shapes env roots [ [ 2; 3 ]; [ 2; 3 ]; [ 1; 3 ]; [ 2; 1 ]; []; [ 2; 1 ] ];
+        let actual =
+          eval
+            [| [| 1.; 2.; 3.; 4.; 5.; 6. |]; [| 10.; 20.; 30. |] |]
+            (check env roots)
+        in
+        (match actual with
+        | bias :: z :: sums :: _ ->
+            observe "2D  expand b=%s z=a+expand b=%s sum_to z [1,3]=%s\n"
+              (values bias) (values z) (values sums)
+        | _ -> ());
         buffers "axis"
           [
+            [| 10.; 20.; 30.; 10.; 20.; 30. |];
             [| 11.; 22.; 33.; 14.; 25.; 36. |];
             [| 25.; 47.; 69. |];
             [| 66.; 75. |];
             [| 141. |];
             [| 2.; 2. |];
           ]
-          (eval
-             [| [| 1.; 2.; 3.; 4.; 5.; 6. |]; [| 10.; 20.; 30. |] |]
-             (check env roots)));
+          actual);
     test "equal element counts do not imply expansion" (fun () ->
         let x = input 0 in
         List.iter
@@ -144,11 +181,19 @@ let ad =
         let gs = gradient env (sum_to (mul z z) []) ~wrt:[ b; x; input 2; b ] in
         shapes env gs [ [ 1; 2 ]; [ 2; 2 ]; [ 3 ]; [ 1; 2 ] ];
         let db = [| 10.; 6. |] in
+        let actual =
+          eval
+            [| [| 1.; 0.; 2.; 4. |]; [| 1.; -1. |]; Array.make 3 9. |]
+            (check env gs)
+        in
+        (match actual with
+        | db :: dx :: unused :: _ ->
+            observe "2E  db=%s dx=%s disconnected=%s\n" (values db) (values dx)
+              (values unused)
+        | _ -> ());
         buffers "grads"
           [ db; [| 4.; 0.; 6.; 6. |]; Array.make 3 0.; db ]
-          (eval
-             [| [| 1.; 0.; 2.; 4. |]; [| 1.; -1. |]; Array.make 3 9. |]
-             (check env gs)));
+          actual);
     test "both sides of a contraction and transpose" (fun () ->
         let a = input 0 and b = input 1 in
         let env = [| [ 2; 3 ]; [ 1; 3 ] |] in
@@ -179,22 +224,27 @@ let xor fixture =
       let raw = xor_step ~lr in
       let simple = simplify raw in
       let roots = cse simple in
+      observe "2F  nodes: raw=%d simplify=%d cse=%d\n" (size raw) (size simple)
+        (size roots);
       List.iter
         (fun rs -> shapes env rs (([] :: params) @ params))
         [ raw; simple; roots ];
       let g = check env roots in
-      let step p bindings =
+      let step i p bindings =
         let next = Network.step ~lr p x y in
         let expected =
           ([| Network.loss p x y |] :: pack (Network.gradient p x y))
           @ pack next
         in
         let actual = eval (Array.of_list (flat x :: flat y :: bindings)) g in
+        (match actual with
+        | [| loss |] :: _ -> observe "2F  step %d loss=%.9g\n" i loss
+        | _ -> ());
         buffers "loss, gradients and updates" expected actual;
         (next, List.filteri (fun i _ -> i >= 5) actual)
       in
-      let next, bindings = step initial (pack initial) in
-      ignore (step next bindings))
+      let next, bindings = step 1 initial (pack initial) in
+      ignore (step 2 next bindings))
 
 let cases fixture =
   [

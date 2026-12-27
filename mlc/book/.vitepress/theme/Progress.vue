@@ -4,7 +4,8 @@ import { withBase } from 'vitepress'
 import { data } from './exercises.data.js'
 import { marks, busy, error, refresh, mark } from './progress.js'
 
-defineProps({ exercise: String })
+const props = defineProps({ exercise: String })
+const defense = computed(() => data.find(item => item.id === props.exercise)?.defense)
 const done = computed(() => data.filter(({ id }) => marks.value[id]).length)
 const next = computed(() => data.find(({ id }) => !marks.value[id]))
 onMounted(() => {
@@ -16,7 +17,8 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
 
 <template>
   <div v-if="exercise" class="checkpoint">
-    <label><input type="checkbox" :disabled="busy || error" :checked="!!marks[exercise]" @click.prevent="mark(exercise, !marks[exercise])"> I can explain {{ exercise }}</label>
+    <a v-if="defense" :href="`#answer-${exercise.toLowerCase()}`">{{ marks[exercise] ? '✓ Completed' : 'Required answer' }} · {{ exercise }} ↓</a>
+    <label v-else><input type="checkbox" :disabled="busy || error" :checked="!!marks[exercise]" @click.prevent="mark(exercise, !marks[exercise])"> I can explain {{ exercise }}</label>
     <code>dune exec mlc/check.exe -- test {{ exercise }}</code>
   </div>
   <section v-else-if="!error" class="resume">

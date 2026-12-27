@@ -1,0 +1,12 @@
+# +shapes -print
+input x [2,3]
+input w [3,4]
+let z = x @ w
+return z
+
+> +shapes -print
+> 3 nodes
+> s0 : [2,3] = input x
+> s1 : [3,4] = input w
+> n2 : [2,4] = s0 @ s1
+> return z=n2

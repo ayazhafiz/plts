@@ -2,7 +2,7 @@
 
 Read [Chapter 0](book/0.md), [Chapter 1](book/1.md) or [Chapter 2](book/2.md) in the shared course reader or directly here on GitHub. The reader uses the Markdown in `mlc/book/` on `ml-compiler-course`. You only need to run the labs locally.
 
-For 2A open [tensor.ml](tensor.ml) and run `dune exec mlc/check.exe -- test 2A`. The [matrix snapshot](test/matmul.mlc) uses shape-only inputs and `@` for matrix multiplication. After 2B, add `# +shapes -print` to inspect the checked source graph. C emission and `+eval` still require scalar programs.
+For Chapter 2 open [tensor.ml](tensor.ml) and run `dune exec mlc/check.exe -- test 2B` with your lab ID. Each lab prints observations after the test summary. 2B automatically checks the [typed matrix snapshot](test/tensor/typed.mlc). C emission and `+eval` still require scalar programs.
 
 From the PLTS root on that branch, use an OCaml 4.14+ switch with Dune and Alcotest. Open [scalar.ml](scalar.ml) beside 1A. For 1D and the snapshots install `cc` (Clang or GCC); the checks compile and run your generated C99.
 
@@ -55,4 +55,4 @@ npm --prefix mlc/book ci
 npm --prefix mlc/book run build
 ```
 
-Serve the build behind an access-controlled portal with `PORT=8080 python3 mlc/book/serve.py /path/to/progress.sqlite`. Use a persistent database outside the repository and the served directory. Anyone who can open the portal can read and update the same marks. `GET /progress` returns the exercise IDs and their checked states. Changes to OCaml alone need no rebuild.
+Serve the build behind an access-controlled portal with `PORT=8080 python3 mlc/book/serve.py /path/to/progress.sqlite`. Use a persistent database outside the repository and the served directory. Anyone who can open the portal can read and update the same marks and written answers. `GET /progress` and `GET /answers` return each by exercise ID. Restart the reader when adding or removing required questions. Changes to OCaml alone need no rebuild.
