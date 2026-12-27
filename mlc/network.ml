@@ -22,11 +22,41 @@ let matadd (a : matrix) (b : float array) : matrix =
   assert (Array.length a.(0) = Array.length b);
   Array.map (fun row -> Array.mapi (fun j cell -> cell +. b.(j)) row) a
 
+let matsub (a : matrix) (b : matrix) : matrix =
+  assert (Array.length a = Array.length b);
+  assert (Array.length a.(0) = Array.length b.(0));
+  Array.mapi (fun i row -> Array.mapi (fun j cell -> cell -. b.(i).(j)) row) a
+
+let matsumrows (a : matrix) : float array =
+  let m = Array.length a in
+  let n = Array.length a.(0) in
+  let r = Array.make n 0. in
+  for i = 0 to m - 1 do
+    let ai = a.(i) in
+    for j = 0 to n - 1 do
+      r.(j) <- r.(j) +. ai.(j)
+    done
+  done;
+  r
+
+let ( *~ ) = matmul
+let ( +~ ) = matadd
+let ( -~ ) = matsub
 let matmap f (a : matrix) : matrix = Array.map (Array.map f) a
 let matnrow a = Array.length a
 let matncol a = Array.length a.(0)
-let ( *~ ) = matmul
-let ( +~ ) = matadd
+
+let mattrans (a : matrix) : matrix =
+  let m = Array.length a in
+  let n = Array.length a.(0) in
+  let b = Array.make_matrix n m 0. in
+  for i = 0 to m - 1 do
+    for j = 0 to n - 1 do
+      b.(j).(i) <- a.(i).(j)
+    done
+  done;
+  b
+
 let relu (n : float) : float = max 0. n
 
 let predict ({ w; b; v; c } : params) (x : matrix) : matrix =
@@ -40,9 +70,7 @@ let predict ({ w; b; v; c } : params) (x : matrix) : matrix =
   let p = (h *~ v) +~ c in
   p
 
-let loss (params : params) (x : matrix) (y : matrix) : float =
-  (* L = 1/2 \sum (P_ij - Y_ij)^2 *)
-  let p = predict params x in
+let loss' p y =
   assert (matnrow p = matnrow y);
   assert (matncol p = matncol y);
   let errs =
@@ -55,8 +83,22 @@ let loss (params : params) (x : matrix) (y : matrix) : float =
   in
   0.5 *. err_squares
 
-let gradient (_ : params) (_ : matrix) (_ : matrix) : params =
-  failwith "0E: backward pass"
+let loss (params : params) (x : matrix) (y : matrix) : float =
+  (* L = 1/2 \sum (P_ij - Y_ij)^2 *)
+  let p = predict params x in
+  loss' p y
+
+let gradient ({ w; b; v; c } : params) (x : matrix) (y : matrix) : params =
+  let z = (x *~ w) +~ b in
+  let h = matmap relu z in
+  let p = (h *~ v) +~ c in
+  let e = p -~ y in
+  let d = e *~ mattrans v |> matmap (fun x -> if x > 0. then x else 0.) in
+  let dl_dv = mattrans h *~ e in
+  let dl_dc = matsumrows e in
+  let dl_dw = mattrans x *~ d in
+  let dl_db = matsumrows d in
+  { w = dl_dw; b = dl_db; v = dl_dv; c = dl_dc }
 
 let step ~lr:(_ : float) (_ : params) (_ : matrix) (_ : matrix) : params =
   failwith "0F: simultaneous update"
