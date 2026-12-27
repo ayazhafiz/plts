@@ -121,14 +121,16 @@ let simplify (e : expr) : expr =
          | Add (a, b) -> (
              let a = go a and b = go b in
              match (a.op, b.op) with
-             | Const m, Const n -> const (m +. n)
+             | Const m, Const n when Float.is_finite m && Float.is_finite n ->
+                 const (m +. n)
              | _ -> add a b)
          | Mul (a, b) -> (
              let a = go a and b = go b in
              match (a.op, b.op) with
              | Const 1., _ -> b
              | _, Const 1. -> a
-             | Const m, Const n -> const @@ (m *. n)
+             | Const m, Const n when Float.is_finite m && Float.is_finite n ->
+                 const @@ (m *. n)
              | _ -> mul a b)
        in
        Hashtbl.replace simpl e.id e');
