@@ -7,6 +7,18 @@ and op =
   | Add of expr * expr
   | Mul of expr * expr
 
+module Debug = struct
+  let log fmt = Printf.ksprintf prerr_endline fmt
+
+  (* Print one definition at a time, in the caller's traversal order. *)
+  let node { id; op } =
+    match op with
+    | Slot n -> log "%%%d = input %d" id n
+    | Const c -> log "%%%d = %s" id (string_of_float c)
+    | Add (a, b) -> log "%%%d = %%%d + %%%d" id a.id b.id
+    | Mul (a, b) -> log "%%%d = %%%d * %%%d" id a.id b.id
+end
+
 let nid = ref 0
 
 let reify op =
@@ -57,7 +69,7 @@ let size (es : expr list) : int =
   Hashtbl.length visited
 
 (* 1B: return expressions, in the order of the requested input slots. *)
-let gradient (l : expr) ~(_wrt : expr list) : expr list =
+let gradient (l : expr) ~wrt:(_wrt : expr list) : expr list =
   let sort = Hashtbl.create 10 in
   topo sort l;
   let _sort = Hashtbl.to_seq_values sort |> List.of_seq |> List.rev in
