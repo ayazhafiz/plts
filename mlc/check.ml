@@ -55,15 +55,15 @@ let forward () =
     [| [| 0.5; 1. |]; [| 3.5; -1. |]; [| 9.5; -5. |] |]
     (Network.predict (two_outputs ()) inputs)
 
-let check_gradient (m : Network.params) x y =
-  let g = Network.gradient m x y in
+let check_gradient ?alpha (m : Network.params) x y =
+  let g = Network.gradient ?alpha m x y in
   let eps = 1e-5 in
   let row label a da =
     Array.iteri
       (fun i old ->
         let at d =
           a.(i) <- old +. d;
-          Network.loss m x y
+          Network.loss ?alpha m x y
         in
         let hi = at eps in
         let lo = at (-.eps) in
@@ -123,6 +123,13 @@ let backward =
         check_gradient (example ()) x y);
     test "finite differences: two outputs" (fun () ->
         check_gradient (two_outputs ()) inputs targets);
+    test "Leaky ReLU and identity" (fun () ->
+        let m = two_outputs () in
+        List.iter (fun alpha ->
+            let p = Network.predict ~alpha m inputs in
+            near "negative hidden input" (0.5 -. 3. *. alpha) p.(0).(0);
+            check_gradient ~alpha m inputs targets)
+          [ 0.01; 1. ]);
   ]
 
 let update () =
@@ -131,36 +138,30 @@ let update () =
   Alcotest.(check bool) "original unchanged" true (m = example ());
   near "updated loss" 0.5568049 (Network.loss next x y)
 
-let rfloat min max = min +. Random.float (max -. min)
-
 let xor () =
+  let rng = Random.State.make [| 8 |] in
+  let weight _ = Random.State.float rng 1. -. 0.5 in
   let x = [| [| 0.; 0. |]; [| 0.; 1. |]; [| 1.; 0. |]; [| 1.; 1. |] |] in
   let y = [| [| 0. |]; [| 1. |]; [| 1. |]; [| 0. |] |] in
-  let w = Array.init 2 (fun _ -> Array.init 8 (fun _ -> rfloat (-0.5) 0.5)) in
+  let w = Array.init 2 (fun _ -> Array.init 8 weight) in
   let b = Array.make 8 0. in
-  let v = Array.init 8 (fun _ -> Array.init 1 (fun _ -> rfloat (-0.5) 0.5)) in
+  let v = Array.init 8 (fun _ -> Array.init 1 weight) in
   let c = Array.make 1 0. in
+  let initial = Network.{ w; b; v; c } in
   let lr = 0.1 in
-  let pr_eval iter params =
-    let loss = Network.loss params x y in
-    let y' = Network.predict params x in
-    Fmt.pr "i=%d; loss=%f; pred=%a@." iter loss
-      Fmt.(Dump.array (Dump.array float))
-      y'
+  let run (name, alpha) =
+    let rec train i params =
+      if i = 10 || i = 100 || i mod 1000 = 0 then (
+        let p = Network.predict ~alpha params x in
+        Printf.printf "%s i=%d loss=%.9g predictions=[%g, %g, %g, %g]\n%!" name i
+          (Network.loss' p y) p.(0).(0) p.(1).(0) p.(2).(0) p.(3).(0));
+      if i < 20000 then train (i + 1) (Network.step ~alpha ~lr params x y)
+    in
+    train 0 initial
   in
-  let rec train i params =
-    if i >= 20000 then pr_eval i params
-    else
-      let params' = Network.step ~lr params x y in
-      if i = 0 || i = 10 || i = 100 || (i >= 1000 && i mod 1000 == 0) then
-        pr_eval i params';
-      train (i + 1) params'
-  in
-
-  train 0 { w; b; v; c }
+  List.iter run [ ("ReLU", 0.); ("LeakyReLU", 0.01); ("Identity", 1.) ]
 
 let () =
-  Random.self_init ();
   Alcotest.run "mlc"
     [
       case "0A" line_loss;

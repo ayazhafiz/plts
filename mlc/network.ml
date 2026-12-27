@@ -61,18 +61,17 @@ let mattrans (a : matrix) : matrix =
   done;
   b
 
-let relu (n : float) : float = max 0. n
+(* For nonnegative alpha, h > 0 iff z > 0, so backward only needs h. *)
+let slope alpha x = if x > 0. then 1. else alpha
 
-let predict ({ w; b; v; c } : params) (x : matrix) : matrix =
-  (*
-  Z = XW + b
-  H = ReLU(Z)
-  P = HV + c
-  *)
+let forward ~alpha ({ w; b; v; c } : params) (x : matrix) =
+  if not (Float.is_finite alpha && alpha >= 0.) then invalid_arg "alpha";
   let z = (x *~ w) +~ b in
-  let h = matmap relu z in
+  let h = matmap (fun x -> x *. slope alpha x) z in
   let p = (h *~ v) +~ c in
-  p
+  (h, p)
+
+let predict ?(alpha = 0.) params x = snd (forward ~alpha params x)
 
 let loss' p y =
   assert (matnrow p = matnrow y);
@@ -87,18 +86,16 @@ let loss' p y =
   in
   0.5 *. err_squares
 
-let loss (params : params) (x : matrix) (y : matrix) : float =
+let loss ?alpha (params : params) (x : matrix) (y : matrix) : float =
   (* L = 1/2 \sum (P_ij - Y_ij)^2 *)
-  let p = predict params x in
+  let p = predict ?alpha params x in
   loss' p y
 
-let gradient ({ w; b; v; c } : params) (x : matrix) (y : matrix) : params =
-  let z = (x *~ w) +~ b in
-  let h = matmap relu z in
-  let p = (h *~ v) +~ c in
+let gradient ?(alpha = 0.) params (x : matrix) (y : matrix) : params =
+  let h, p = forward ~alpha params x in
   let e = p -~ y in
   let d =
-    e *~ mattrans v |> matmapi (fun i j x -> if h.(i).(j) > 0. then x else 0.)
+    e *~ mattrans params.v |> matmapi (fun i j x -> x *. slope alpha h.(i).(j))
   in
   let dl_dv = mattrans h *~ e in
   let dl_dc = matsumrows e in
@@ -106,8 +103,8 @@ let gradient ({ w; b; v; c } : params) (x : matrix) (y : matrix) : params =
   let dl_db = matsumrows d in
   { w = dl_dw; b = dl_db; v = dl_dv; c = dl_dc }
 
-let step ~(lr : float) (params : params) (x : matrix) (y : matrix) : params =
-  let dp = gradient params x y in
+let step ?alpha ~(lr : float) (params : params) (x : matrix) (y : matrix) : params =
+  let dp = gradient ?alpha params x y in
   {
     w = params.w -~ matmap (fun x -> x *. lr) dp.w;
     b = Array.mapi (fun i x -> x -. (dp.b.(i) *. lr)) params.b;
