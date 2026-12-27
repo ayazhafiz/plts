@@ -2,16 +2,17 @@ type matrix = float array array
 type params = { w : matrix; b : float array; v : matrix; c : float array }
 
 let matmul (a : matrix) (b : matrix) : matrix =
-  (* a = [5x10]; b = [10x2]; c = [5x2] *)
-  let nparams = Array.length b in
-  assert (Array.length a.(0) = nparams);
-  let nr = Array.length a in
-  let nc = Array.length b.(0) in
-  let c = Array.make_matrix nr nc 0. in
-  for i = 0 to nr - 1 do
-    for j = 0 to nparams - 1 do
-      for k = 0 to nc - 1 do
-        c.(i).(k) <- c.(i).(k) +. (a.(i).(j) *. b.(j).(k))
+  let m = Array.length a in
+  let inner = Array.length b in
+  assert (Array.length a.(0) = inner);
+  let n = Array.length b.(0) in
+  let c = Array.make_matrix m n 0. in
+  for i = 0 to m - 1 do
+    let ai = a.(i) and ci = c.(i) in
+    for k = 0 to inner - 1 do
+      let aik = ai.(k) and bk = b.(k) in
+      for j = 0 to n - 1 do
+        ci.(j) <- ci.(j) +. (aik *. bk.(j))
       done
     done
   done;
