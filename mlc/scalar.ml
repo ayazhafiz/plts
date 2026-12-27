@@ -176,7 +176,7 @@ let emit_c (roots : expr list) : string =
   in
   let op ppf = function
     | Slot n -> fprintf ppf "in[%d][0]" n
-    | Const f -> fprintf ppf "%f" f
+    | Const f -> fprintf ppf "%h" f
     | Add (m, n) -> fprintf ppf "%a + %a" ident m.id ident n.id
     | Mul (m, n) -> fprintf ppf "%a * %a" ident m.id ident n.id
   in
