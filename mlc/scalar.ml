@@ -2,15 +2,10 @@
 
 type tag = [ `Node of int | `Slot of int ] [@@deriving show]
 
-type 'a op =
-  | Slot of int
-  | Const of float
-  | Add of 'a * 'a
-  | Mul of 'a * 'a
+type 'a op = Slot of int | Const of float | Add of 'a * 'a | Mul of 'a * 'a
 [@@deriving show { with_path = false }, map]
 
-type expr = { id : tag; op : expr op }
-[@@deriving show { with_path = false }]
+type expr = { id : tag; op : expr op } [@@deriving show { with_path = false }]
 
 let dbg show value =
   prerr_endline (show value);
@@ -31,6 +26,7 @@ let input x = reify (Slot x)
 let const (c : float) : expr = reify @@ Const c
 let add (a : expr) (b : expr) : expr = reify @@ Add (a, b)
 let mul (a : expr) (b : expr) : expr = reify @@ Mul (a, b)
+let sub a b = add a (mul b (const (-1.)))
 
 (* One memo table per pass. All roots passed to the same visitor share it. *)
 let memo_fold apply =
@@ -151,5 +147,22 @@ let cse roots =
   List.map (memo_fold intern) roots
 
 (* 1D: [w; b; x1; y1; x2; y2; x3; y3] -> [loss; dw; db; next_w; next_b] *)
-let line_step () : expr list = failwith "1D: build the training graph"
+let line_step () : expr list =
+  let w = input 0 and b = input 1 in
+  let x1 = input 2 and y1 = input 3 in
+  let x2 = input 4 and y2 = input 5 in
+  let x3 = input 6 and y3 = input 7 in
+  let y1' = add (mul w x1) b in
+  let y2' = add (mul w x2) b in
+  let y3' = add (mul w x3) b in
+  let errors = [ sub y1' y1; sub y2' y2; sub y3' y3 ] in
+  let loss =
+    List.fold_left (fun acc e -> add acc (mul e e)) (const 0.) errors
+  in
+  let ds = gradient loss ~wrt:[ w; b ] in
+  let dw = List.nth ds 0 and db = List.nth ds 1 in
+  let lr = const 0.01 in
+  let w' = sub w (mul dw lr) and b' = sub b (mul db lr) in
+  [ loss; dw; db; w'; b' ]
+
 let emit_c (_ : expr list) : string = failwith "1D: emit C99"
