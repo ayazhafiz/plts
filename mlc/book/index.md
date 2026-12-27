@@ -1,10 +1,21 @@
 # Compiling a training step
 
-Start with a line that misses three points. This chapter takes you from scoring those misses to training a two-layer network in OCaml. Keep your code: it will be the reference for the compiler you build next.
+Train a network by hand, then build a compiler that generates gradients. Use your Chapter 0 OCaml code to check the programs you compile.
 
 <Progress />
 
-## Your first sitting
+## Chapter 1 · Compiling gradients
+
+Start with [1A · Evaluate a shared program](./1.md#1a) beside `mlc/scalar.ml`. Run `dune exec mlc/check.exe -- test 1A` from the PLTS root. The starter fails at the first unfinished operation.
+
+| Sitting | Exercise | Evidence to keep |
+| --- | --- | --- |
+| 1 | [1A · Interpreter](./1.md#1a) | One graph evaluated with two bindings |
+| 2 | [1B · Reverse mode](./1.md#1b) | Two contributions to one input |
+| 3 | [1C · Simplification](./1.md#1c) | Node counts before and after rewriting |
+| 4 | [1D · C emission](./1.md#1d) | A compiled step checked against 0C |
+
+## Chapter 0 · Training by hand
 
 Open `mlc/line.ml` beside [0A · Score a prediction](./0.md#0a). From the PLTS root:
 
@@ -14,9 +25,7 @@ eval $(opam env)
 dune exec mlc/check.exe -- test 0A
 ```
 
-Use an existing OCaml switch or [set up opam](https://opam.ocaml.org/doc/Install.html) first. The starter should compile and fail at `0A: sum squared errors`. Replace one stub, rerun, and change the final argument to `0B`. Stop after **0C**. You don't need a GPU, a dataset or another lecture today.
-
-## Chapter 0 · Training by hand
+Use an existing OCaml switch or [set up opam](https://opam.ocaml.org/doc/Install.html) first. The shared branch contains your completed Chapter 0 implementation. Run `dune exec mlc/check.exe -- test 0` to check it independently of unfinished compiler labs.
 
 | Sitting | Exercise | Evidence to keep |
 | --- | --- | --- |

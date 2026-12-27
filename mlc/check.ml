@@ -163,7 +163,7 @@ let xor () =
 
 let () =
   Alcotest.run "mlc"
-    [
+    ([
       case "0A" line_loss;
       case "0B" line_gradient;
       case "0C" line_step;
@@ -171,4 +171,4 @@ let () =
       ("0E", backward);
       case "0F" update;
       case "XOR" xor;
-    ]
+    ] @ Scalar_checks.cases)

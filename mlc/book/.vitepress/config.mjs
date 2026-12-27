@@ -10,6 +10,7 @@ export default defineConfig({
       { text: 'Course', items: [
         { text: 'Workbook', link: '/' },
         { text: '0 · Training by hand', link: '/0' },
+        { text: '1 · Compiling gradients', link: '/1' },
         { text: 'Office hours & review', link: '/review' }
       ] }
     ]
