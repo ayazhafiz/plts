@@ -22,9 +22,10 @@ let gradient ({ w; b } : params) (batch : batch) : params =
   let w_grad =
     2. *. List.fold_left2 (fun acc e x -> acc +. (e *. x)) 0. es xs
   in
-  (* dL/db = d/db \sum L_i = \sum d/db L_i = \sum d(e_i^2)/de_i * d(wx_i + b - y)/dw = \sum 2e_i * 1 = 2 \sum e_i*)
+  (* dL/db = d/db \sum L_i = \sum d/db L_i = \sum d(e_i^2)/de_i * d(wx_i + b - y)/db = \sum 2e_i * 1 = 2 \sum e_i*)
   let b_grad = 2. *. List.fold_left ( +. ) 0. es in
   { w = w_grad; b = b_grad }
 
-let step ~lr:(_ : float) (_ : params) (_ : batch) : params =
-  failwith "0C: one update"
+let step ~(lr : float) ({ w; b } : params) (batch : batch) : params =
+  let { w = w'; b = b' } = gradient { w; b } batch in
+  { w = w -. (w' *. lr); b = b -. (b' *. lr) }
