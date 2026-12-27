@@ -1,4 +1,24 @@
+(library
+ (name scalar_lab)
+ (wrapped false)
+ (modules scalar c_runner)
+ (preprocess (pps ppx_deriving.show ppx_deriving.map)))
+
 (executable
  (name check)
+ (modules check scalar_checks line network)
  (preprocess (pps ppx_deriving.show ppx_deriving.map))
- (libraries alcotest))
+ (libraries scalar_lab alcotest))
+
+(ocamllex lexer)
+(ocamlyacc parser)
+
+(executable
+ (name golden)
+ (modules golden lexer parser source)
+ (libraries scalar_lab))
+
+(rule
+ (alias runtest)
+ (deps (glob_files test/*.mlc))
+ (action (run %{exe:golden.exe} --check %{deps})))

@@ -104,37 +104,14 @@ let rewrites =
           (List.map (fun e -> Int64.bits_of_float (eval [||] e)) roots));
   ]
 
-(* Compile once and call the same generated function with several bindings. *)
 let check_c roots cases =
-  let code = emit_c roots in
-  let src = Filename.temp_file "mlc" ".c" in
-  let bin = src ^ ".exe" and data = src ^ ".txt" in
-  let cleanup () =
-    List.iter (fun p -> if Sys.file_exists p then Sys.remove p) [ src; bin; data ]
-  in
-  Fun.protect ~finally:cleanup (fun () ->
-      Out_channel.with_open_text src (fun ch ->
-          let print fmt = Printf.fprintf ch fmt in
-          print "#include <stdio.h>\n%s\nint main(void) {\n" code;
-          List.iter (fun (env, expected) ->
-              print "{ const float *in[] = {";
-              Array.iter (fun v -> print "(const float[]){%.17g}," v) env;
-              print "}; float *out[] = {";
-              List.iter (fun _ -> print "(float[]){0},") expected;
-              print "}; run(in, out);\n";
-              List.iteri (fun i _ -> print "printf(\"%%.9g\\n\", out[%d][0]);\n" i) expected;
-              print "}\n") cases;
-          print "return 0; }\n");
-      let q = Filename.quote in
-      let cmd = Printf.sprintf "cc -std=c99 -O2 -ffp-contract=off %s -o %s && %s > %s"
-          (q src) (q bin) (q bin) (q data) in
-      Alcotest.(check int) "compile and run" 0 (Sys.command cmd);
-      In_channel.with_open_text data (fun ch ->
-          List.iteri (fun i (_, expected) ->
-              List.iteri (fun j value ->
-                  let actual = float_of_string (input_line ch) in
-                  let label = Printf.sprintf "binding %d, root %d" i j in
-                  Alcotest.(check (float 2e-5)) label value actual) expected) cases))
+  let bindings, expected = List.split cases in
+  let results = C_runner.run (emit_c roots) (List.length roots) bindings in
+  List.iteri (fun i (want, got) ->
+      List.iteri (fun j (value, actual) ->
+          let label = Printf.sprintf "binding %d, root %d" i j in
+          Alcotest.(check (float 2e-5)) label value actual) (List.combine want got))
+    (List.combine expected results)
 
 let training_cases () =
   let batch = [ (1., 2.); (2., 1.); (4., 6.) ] in

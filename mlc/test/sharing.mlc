@@ -1,0 +1,59 @@
+# +ir -print
+# +simplify -print
+# +cse -print
+# +c -print
+# +eval -print
+input x = -1
+input y = 3
+let a = (0.25 + 0.75) * (x + y)
+let b = x + y
+let product = a * b
+return a, product, b, a
+
+> +ir -print
+> 9 nodes
+> n0 = 0.25
+> n1 = 0.75
+> n2 = n0 + n1
+> s0 = input x
+> s1 = input y
+> n5 = s0 + s1
+> n6 = n2 * n5
+> n7 = s0 + s1
+> n8 = n6 * n7
+> return a=n6, product=n8, b=n7, a=n6
+
+> +simplify -print
+> 5 nodes
+> s0 = input x
+> s1 = input y
+> n2 = s0 + s1
+> n3 = s0 + s1
+> n4 = n2 * n3
+> return a=n2, product=n4, b=n3, a=n2
+
+> +cse -print
+> 4 nodes
+> s0 = input x
+> s1 = input y
+> n2 = s0 + s1
+> n3 = n2 * n2
+> return a=n2, product=n3, b=n2, a=n2
+
+> +c -print
+> void run(const float *const *in, float *const *out) {
+>   float s0 = in[0][0];
+>   float s1 = in[1][0];
+>   float n2 = s0 + s1;
+>   float n3 = n2 * n2;
+>   out[0][0] = n2;
+>   out[1][0] = n3;
+>   out[2][0] = n2;
+>   out[3][0] = n2;
+> }
+
+> +eval -print
+> ir: a=2, product=4, b=2, a=2
+> simplify: a=2, product=4, b=2, a=2
+> cse: a=2, product=4, b=2, a=2
+> C: a=2, product=4, b=2, a=2

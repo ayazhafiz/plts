@@ -165,15 +165,22 @@ let line_step () : expr list =
   let w' = sub w (mul dw lr) and b' = sub b (mul db lr) in
   [ loss; dw; db; w'; b' ]
 
+(* Name temporaries by schedule position, independent of earlier compilations. *)
+let schedule roots =
+  let topo = reverse_topo roots |> List.rev in
+  let names = Hashtbl.create 16 in
+  List.iteri (fun i e -> Hashtbl.add names e.id i) topo;
+  let ident ppf = function
+    | `Node _ as id -> Format.fprintf ppf "n%d" (Hashtbl.find names id)
+    | `Slot n -> Format.fprintf ppf "s%d" n
+  in
+  (topo, ident)
+
 let emit_c (roots : expr list) : string =
   let open Format in
-  let topo = reverse_topo roots |> List.rev in
+  let topo, ident = schedule roots in
   let buf = Buffer.create 64 in
   let ppf = Format.formatter_of_buffer buf in
-  let ident ppf = function
-    | `Node n -> fprintf ppf "n%d" n
-    | `Slot n -> fprintf ppf "s%d" n
-  in
   let op ppf = function
     | Slot n -> fprintf ppf "in[%d][0]" n
     | Const f -> fprintf ppf "%h" f
@@ -185,7 +192,6 @@ let emit_c (roots : expr list) : string =
   fprintf ppf
     "@[<v 2>void run(const float *const *in, float *const *out) {@,\
      %a@,\
-     @,\
      %a@]@,\
      }"
     (pp_print_list ~pp_sep:pp_print_cut pp_expr)

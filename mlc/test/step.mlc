@@ -1,0 +1,150 @@
+# +ir -print
+# +simplify -print
+# +cse -print
+# +c -print
+# +eval -print
+input w = 2
+input b = 1
+input x = 3
+input y = 9
+let error = w * x + b - y
+let loss = error * error
+let dw, db = grad loss wrt w, b
+let w' = w - 0.01 * dw
+let b' = b - 0.01 * db
+return loss, dw, db, w', b'
+
+> +ir -print
+> 32 nodes
+> s0 = input w
+> s2 = input x
+> n2 = s0 * s2
+> s1 = input b
+> n4 = n2 + s1
+> s3 = input y
+> n6 = -1
+> n7 = s3 * n6
+> n8 = n4 + n7
+> n9 = n8 * n8
+> n10 = 0
+> n11 = 1
+> n12 = n10 + n11
+> n13 = n8 * n12
+> n14 = n10 + n13
+> n15 = n8 * n12
+> n16 = n14 + n15
+> n17 = n10 + n16
+> n18 = n10 + n17
+> n19 = s2 * n18
+> n20 = n10 + n19
+> n21 = n10 + n17
+> n22 = 0.01
+> n23 = n22 * n20
+> n24 = -1
+> n25 = n23 * n24
+> n26 = s0 + n25
+> n27 = 0.01
+> n28 = n27 * n21
+> n29 = -1
+> n30 = n28 * n29
+> n31 = s1 + n30
+> return loss=n9, dw=n20, db=n21, w'=n26, b'=n31
+
+> +simplify -print
+> 28 nodes
+> s0 = input w
+> s2 = input x
+> n2 = s0 * s2
+> s1 = input b
+> n4 = n2 + s1
+> s3 = input y
+> n6 = -1
+> n7 = s3 * n6
+> n8 = n4 + n7
+> n9 = n8 * n8
+> n10 = 0
+> n11 = n10 + n8
+> n12 = n11 + n8
+> n13 = n10 + n12
+> n14 = n10 + n13
+> n15 = s2 * n14
+> n16 = n10 + n15
+> n17 = n10 + n13
+> n18 = 0.01
+> n19 = n18 * n16
+> n20 = -1
+> n21 = n19 * n20
+> n22 = s0 + n21
+> n23 = 0.01
+> n24 = n23 * n17
+> n25 = -1
+> n26 = n24 * n25
+> n27 = s1 + n26
+> return loss=n9, dw=n16, db=n17, w'=n22, b'=n27
+
+> +cse -print
+> 24 nodes
+> s0 = input w
+> s2 = input x
+> n2 = s0 * s2
+> s1 = input b
+> n4 = n2 + s1
+> s3 = input y
+> n6 = -1
+> n7 = s3 * n6
+> n8 = n4 + n7
+> n9 = n8 * n8
+> n10 = 0
+> n11 = n10 + n8
+> n12 = n11 + n8
+> n13 = n10 + n12
+> n14 = n10 + n13
+> n15 = s2 * n14
+> n16 = n10 + n15
+> n17 = 0.01
+> n18 = n17 * n16
+> n19 = n18 * n6
+> n20 = s0 + n19
+> n21 = n17 * n14
+> n22 = n21 * n6
+> n23 = s1 + n22
+> return loss=n9, dw=n16, db=n14, w'=n20, b'=n23
+
+> +c -print
+> void run(const float *const *in, float *const *out) {
+>   float s0 = in[0][0];
+>   float s2 = in[2][0];
+>   float n2 = s0 * s2;
+>   float s1 = in[1][0];
+>   float n4 = n2 + s1;
+>   float s3 = in[3][0];
+>   float n6 = -0x1p+0;
+>   float n7 = s3 * n6;
+>   float n8 = n4 + n7;
+>   float n9 = n8 * n8;
+>   float n10 = 0x0p+0;
+>   float n11 = n10 + n8;
+>   float n12 = n11 + n8;
+>   float n13 = n10 + n12;
+>   float n14 = n10 + n13;
+>   float n15 = s2 * n14;
+>   float n16 = n10 + n15;
+>   float n17 = 0x1.47ae147ae147bp-7;
+>   float n18 = n17 * n16;
+>   float n19 = n18 * n6;
+>   float n20 = s0 + n19;
+>   float n21 = n17 * n14;
+>   float n22 = n21 * n6;
+>   float n23 = s1 + n22;
+>   out[0][0] = n9;
+>   out[1][0] = n16;
+>   out[2][0] = n14;
+>   out[3][0] = n20;
+>   out[4][0] = n23;
+> }
+
+> +eval -print
+> ir: loss=4, dw=-12, db=-4, w'=2.12, b'=1.04
+> simplify: loss=4, dw=-12, db=-4, w'=2.12, b'=1.04
+> cse: loss=4, dw=-12, db=-4, w'=2.12, b'=1.04
+> C: loss=4, dw=-12, db=-4, w'=2.11999989, b'=1.03999996

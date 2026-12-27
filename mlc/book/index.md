@@ -13,7 +13,7 @@ Start with [1A · Evaluate a shared program](./1.md#1a) beside `mlc/scalar.ml`. 
 | 1 | [1A · Interpreter](./1.md#1a) | One graph evaluated with two bindings |
 | 2 | [1B · Reverse mode](./1.md#1b) | Two contributions to one input |
 | 3 | [1C · Simplification](./1.md#1c) | Node counts before and after rewriting |
-| 4 | [1D · C emission](./1.md#1d) | A compiled step checked against 0C |
+| 4 | [1D · C emission](./1.md#1d) | A compiled step checked against 0C and [compiler snapshots](./1.md#snapshots) |
 
 ## Chapter 0 · Training by hand
 
