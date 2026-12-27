@@ -162,6 +162,9 @@ let codegen =
         let roots = line_step () in
         Alcotest.(check int) "root count" 5 (List.length roots);
         check_c roots (training_cases ()));
+    test "C: preserve small nonzero literals" (fun () ->
+        (* Scale the result above check_c's absolute tolerance. *)
+        check_c [ mul (const 1e-7) (input 0) ] [ ([| 1e7 |], [ 1. ]) ]);
   ]
 
 let cases = [ ("1A", graph); ("1B", reverse); ("1C", rewrites); ("1D", codegen) ]
