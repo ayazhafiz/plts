@@ -22,9 +22,13 @@ let layout =
         dims "strides" [ 12; 4; 1 ] (strides s);
         Alcotest.(check int) "address" 18 (offset s [ 1; 1; 2 ]));
     test "reject wraparound, bad axes and bad ranks" (fun () ->
+        Alcotest.(check int) "largest valid size" max_int (numel [ max_int ]);
         List.iter
-          (fun s -> invalid (fun () -> numel s))
-          [ [ 0 ]; [ -1; 2 ]; [ max_int; 2 ] ];
+          (fun s ->
+            invalid (fun () -> numel s);
+            invalid (fun () -> strides s);
+            invalid (fun () -> offset s (List.map (fun _ -> 0) s)))
+          [ [ 0 ]; [ -1; 2 ]; [ max_int; 2 ]; [ (max_int / 2) + 2; 4 ] ];
         List.iter
           (fun i -> invalid (fun () -> offset [ 2; 3 ] i))
           [ [ 0; 3 ]; [ 1; -1 ]; [ 2; 0 ]; [ 1 ]; [ 0; 1; 0 ] ]);

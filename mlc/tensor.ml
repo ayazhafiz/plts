@@ -11,24 +11,18 @@ let expand a dst = reify (Expand (a, dst))
 let sum_to a dst = reify (Sum_to (a, dst))
 
 (* 2A: contiguous, row-major storage. [] is a scalar. *)
-let check_shape shape =
-  List.iter
-    (fun d ->
-      if d < 1 || d == max_int then raise @@ Invalid_argument "bad shape")
-    shape
+let checked_product size d =
+  if d <= 0 then invalid_arg "nonpositive dimension";
+  if size > max_int / d then invalid_arg "tensor size overflow";
+  size * d
 
-let numel (shape : shape) : int =
-  check_shape shape;
-  List.fold_left ( * ) 1 shape
+let numel (shape : shape) : int = List.fold_left checked_product 1 shape
 
 let strides (shape : shape) : int list =
-  check_shape shape;
-  List.rev shape
-  |> List.fold_left (fun s d -> (List.hd s * d) :: s) [ 1 ]
-  |> List.tl
+  let step (size, acc) d = (checked_product size d, size :: acc) in
+  snd (List.fold_left step (1, []) (List.rev shape))
 
 let offset (shape : shape) (coords : int list) : int =
-  check_shape shape;
   if List.length shape != List.length coords then
     raise (Invalid_argument "dims must match");
   List.iter2
