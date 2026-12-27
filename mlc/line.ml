@@ -27,5 +27,5 @@ let gradient ({ w; b } : params) (batch : batch) : params =
   { w = w_grad; b = b_grad }
 
 let step ~(lr : float) ({ w; b } : params) (batch : batch) : params =
-  let { w = w'; b = b' } = gradient { w; b } batch in
-  { w = w -. (w' *. lr); b = b -. (b' *. lr) }
+  let { w = dw; b = db } = gradient { w; b } batch in
+  { w = w -. (dw *. lr); b = b -. (db *. lr) }
