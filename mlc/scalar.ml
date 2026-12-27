@@ -102,7 +102,7 @@ let gradient (l : expr) ~(wrt : expr list) : expr list =
   go rev;
   List.map (fun e -> get_grad e.id) wrt
 
-let simplify e =
+let simplify roots =
   let fold_literals op f m n =
     let result = f m n in
     if Float.is_finite m && Float.is_finite n && Float.is_finite result then
@@ -117,7 +117,7 @@ let simplify e =
         fold_literals op ( *. ) m n
     | op -> reify op
   in
-  memo_fold rewrite e
+  List.map (memo_fold rewrite) roots
 
 (* Literal identity preserves signed zeros and NaN payloads. *)
 module Operations = Hashtbl.Make (struct

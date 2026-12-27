@@ -52,15 +52,16 @@ let rewrites =
     test "fold constants then remove both unit factors" (fun () ->
         let one = add (const 0.25) (const 0.75) in
         let half = const 0.5 in
-        let g = simplify (mul one (mul (input 0) (mul half (const 2.)))) in
-        near "still x" (-2.) (eval [| -2. |] g);
-        Alcotest.(check int) "one leaf" 1 (size [ g ]));
-    test "preserve sharing through a rewrite" (fun () ->
+        let roots = simplify [ mul one (mul (input 0) (mul half (const 2.))) ] in
+        near "still x" (-2.) (eval [| -2. |] (List.hd roots));
+        Alcotest.(check int) "one leaf" 1 (size roots));
+    test "preserve sharing within and across outputs" (fun () ->
         let a = add (mul (input 0) (const 1.)) (input 1) in
-        let g = simplify (mul a a) in
-        near "still a square" 25. (eval [| 2.; 3. |] g);
-        Alcotest.(check int) "two inputs, add, multiply" 4 (size [ g ]);
-        Alcotest.(check int) "stable size" 4 (size [ simplify g ]));
+        let roots = simplify [ a; mul a a; a ] in
+        Alcotest.(check (list (float 1e-6))) "order and repeated outputs"
+          [ 5.; 25.; 5. ] (List.map (eval [| 2.; 3. |]) roots);
+        Alcotest.(check int) "two inputs, add, multiply" 4 (size roots);
+        Alcotest.(check int) "stable size" 4 (size (simplify roots)));
     test "repeated squaring: graph sizes" (fun () ->
         let x = input 0 in
         let rec square n s =
@@ -69,17 +70,17 @@ let rewrites =
         Printf.printf "\nDepth  Original  Gradient  Simplified  After CSE\n%!";
         List.iter (fun depth ->
             let root = square depth x in
-            let dx = List.hd (gradient root ~wrt:[ x ]) in
+            let dx = gradient root ~wrt:[ x ] in
             let reduced = simplify dx in
-            let shared = List.hd (cse [ reduced ]) in
-            let before = size [ dx ] and after = size [ reduced ] in
-            Printf.printf "%5d  %8d  %8d  %10d  %9d\n%!" depth (size [ root ]) before after (size [ shared ]);
+            let shared = cse reduced in
+            let before = size dx and after = size reduced in
+            Printf.printf "%5d  %8d  %8d  %10d  %9d\n%!" depth (size [ root ]) before after (size shared);
             if after > before then
               Alcotest.failf "Depth %d: graph grew; check for lost sharing" depth;
             (* At x = 1, the derivative of x^(2^depth) is 2^depth. *)
             let expected = Float.ldexp 1. depth in
             List.iter (fun (stage, g) ->
-                let actual = eval [| 1. |] g in
+                let actual = eval [| 1. |] (List.hd g) in
                 if actual <> expected then
                   Alcotest.failf "Depth %d (%s): expected %.17g, got %.17g"
                     depth stage expected actual)
@@ -87,8 +88,8 @@ let rewrites =
           [ 4; 8; 16; 32 ]);
     test "keep overflowing sums and products explicit" (fun () ->
         let big = const max_float in
-        Alcotest.(check int) "sum" 2 (size [ simplify (add big big) ]);
-        Alcotest.(check int) "product" 3 (size [ simplify (mul big (const 2.)) ]));
+        Alcotest.(check int) "sum" 2 (size (simplify [ add big big ]));
+        Alcotest.(check int) "product" 3 (size (simplify [ mul big (const 2.) ])));
     test "CSE shares nested operations across roots without reordering" (fun () ->
         let x = input 0 and y = input 1 in
         let term a b = add (mul a b) (const 1.) in
