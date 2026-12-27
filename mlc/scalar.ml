@@ -165,4 +165,32 @@ let line_step () : expr list =
   let w' = sub w (mul dw lr) and b' = sub b (mul db lr) in
   [ loss; dw; db; w'; b' ]
 
-let emit_c (_ : expr list) : string = failwith "1D: emit C99"
+let emit_c (roots : expr list) : string =
+  let open Format in
+  let topo = reverse_topo roots |> List.rev in
+  let buf = Buffer.create 64 in
+  let ppf = Format.formatter_of_buffer buf in
+  let ident ppf = function
+    | `Node n -> fprintf ppf "n%d" n
+    | `Slot n -> fprintf ppf "s%d" n
+  in
+  let op ppf = function
+    | Slot n -> fprintf ppf "in[%d][0]" n
+    | Const f -> fprintf ppf "%f" f
+    | Add (m, n) -> fprintf ppf "%a + %a" ident m.id ident n.id
+    | Mul (m, n) -> fprintf ppf "%a * %a" ident m.id ident n.id
+  in
+  let pp_expr ppf e = fprintf ppf "float %a = %a;" ident e.id op e.op in
+  let pp_out ppf (i, e) = fprintf ppf "out[%d][0] = %a;" i ident e.id in
+  fprintf ppf
+    "@[<v 2>void run(const float *const *in, float *const *out) {@,\
+     %a@,\
+     @,\
+     %a@]@,\
+     }"
+    (pp_print_list ~pp_sep:pp_print_cut pp_expr)
+    topo
+    (pp_print_list ~pp_sep:pp_print_cut pp_out)
+    (List.mapi (fun i e -> (i, e)) roots);
+  pp_print_flush ppf ();
+  Buffer.contents buf |> dbg Fun.id
