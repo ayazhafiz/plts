@@ -111,7 +111,30 @@ let gradient (l : expr) ~(wrt : expr list) : expr list =
   go rev;
   List.map (fun e -> get_grad e.id) wrt
 
-let simplify (_ : expr) : expr = failwith "1C: simplify the graph"
+let simplify (e : expr) : expr =
+  let simpl = Hashtbl.create 10 in
+  let rec go e =
+    (if not (Hashtbl.mem simpl e.id) then
+       let e' =
+         match e.op with
+         | Slot _ | Const _ -> e
+         | Add (a, b) -> (
+             let a = go a and b = go b in
+             match (a.op, b.op) with
+             | Const m, Const n -> const (m +. n)
+             | _ -> add a b)
+         | Mul (a, b) -> (
+             let a = go a and b = go b in
+             match (a.op, b.op) with
+             | Const 1., _ -> b
+             | _, Const 1. -> a
+             | Const m, Const n -> const @@ (m *. n)
+             | _ -> mul a b)
+       in
+       Hashtbl.replace simpl e.id e');
+    Hashtbl.find simpl e.id
+  in
+  go e
 
 (* 1D: [w; b; x1; y1; x2; y2; x3; y3] -> [loss; dw; db; next_w; next_b] *)
 let line_step () : expr list = failwith "1D: build the training graph"
