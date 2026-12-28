@@ -36,11 +36,14 @@ let layout name shape root base expected =
 let x = input 0 and y = input 1
 let views =
   let h = relu x in
+  let totals = sum_to x [1;3] in
   [layout "scalar to matrix" [] (expand x [2;3]) x [0;0];
    layout "transpose twice" [2;3] (transpose (transpose x)) x [3;1];
    layout "transpose then add leading axis" [2;3] (expand (transpose h) [5;3;2]) h [0;1;3];
    layout "expand then transpose" [1;3] (transpose (expand x [2;3])) x [1;0];
-   layout "interior broadcast" [2;1;4] (expand x [3;2;5;4]) x [0;4;0;1]]
+   layout "interior broadcast" [2;1;4] (expand x [3;2;5;4]) x [0;4;0;1];
+   layout "preserve an unchanged singleton stride" [1;3] (expand x [5;1;3]) x [0;3;1];
+   layout "transpose reads the reduction result" [2;3] (transpose totals) totals [1;3]]
 
 let inspect program plan =
   print_endline (show_program program);
