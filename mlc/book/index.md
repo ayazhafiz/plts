@@ -33,7 +33,7 @@ Start with [1A · Evaluate a shared program](./1.md#1a) beside `mlc/scalar.ml`. 
 Open `mlc/line.ml` beside [0A · Score a prediction](./0.md#0a). From the PLTS root:
 
 ```sh
-opam install dune alcotest ppx_deriving
+opam install dune alcotest ppx_deriving ppxlib batteries
 eval $(opam env)
 dune exec mlc/check.exe -- test 0A
 ```

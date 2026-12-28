@@ -9,7 +9,7 @@ For Chapter 2 open [tensor.ml](tensor.ml). Each lab prints observations after th
 From the PLTS root on that branch, use an OCaml 4.14+ switch with Dune and Alcotest. Open [scalar.ml](scalar.ml) beside 1A. For 1D and the snapshots install `cc` (Clang or GCC); the checks compile and run your generated C99.
 
 ```sh
-opam install dune alcotest ppx_deriving
+opam install dune alcotest ppx_deriving ppxlib batteries
 eval $(opam env)
 ./mlc/run test 1A
 ```
@@ -48,7 +48,14 @@ The first command stops on the first visit. The second stops on the fourth. `oca
 
 ## Inline debugging
 
-Use `--verbose` to see stderr during a test: `dune exec mlc/check.exe -- test 1B 0 --verbose`.
+Put a statement inside the loop and run `./mlc/run test 2D 0 -v`:
+
+```ocaml
+[%dbg src_shape, dst_shape, i, j, proj [i; j]];
+```
+
+Each visit prints the file, line, expression and value to stderr, then continues. Each expression runs once, left to right. The statement returns `unit`. `Batteries.dump` guesses from the runtime representation: it loses field and constructor names, can confuse tuples with lists, and should not be used on cycles. For exact names use the debugger above or a typed printer.
+
 `Scalar.dbg` prints its argument and returns it unchanged. Inside `scalar.ml`:
 
 ```ocaml

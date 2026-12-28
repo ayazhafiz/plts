@@ -1,8 +1,16 @@
 (library
+ (name mlc_dbg)
+ (kind ppx_rewriter)
+ (modules mlc_dbg)
+ (libraries ppxlib)
+ (preprocess (pps ppxlib.metaquot))
+ (ppx_runtime_libraries batteries))
+
+(library
  (name scalar_lab)
  (wrapped false)
  (modules scalar tensor c_runner)
- (preprocess (pps ppx_deriving.show ppx_deriving.map)))
+ (preprocess (pps mlc_dbg ppx_deriving.show ppx_deriving.map)))
 
 (library
  (name snapshot)
@@ -23,7 +31,7 @@
  (name check)
  (modes byte exe)
  (modules check check_helpers scalar_checks tensor_checks typed_fixture line network)
- (preprocess (pps ppx_deriving.show ppx_deriving.map))
+ (preprocess (pps mlc_dbg ppx_deriving.show ppx_deriving.map))
  (libraries scalar_lab snapshot alcotest))
 
 (ocamllex lexer)
