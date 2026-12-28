@@ -95,7 +95,8 @@ let check inputs roots =
 
 (* 2C–D: return the flat output of one node. Read input buffers only. *)
 
-let broadcast_strides ~(small : shape) ~(large : shape) : int list =
+let broadcast_strides ~(small : shape) ~(strides : int list) ~(large : shape) :
+    int list =
   (* Suppose we have
      large ~ [3 x 2 x 5 x 4], strides = [40 x 20 x 4 x 1]
      small ~ [    2 x 1 x 4], strides = [      4 x 4 x 1]
@@ -106,12 +107,11 @@ let broadcast_strides ~(small : shape) ~(large : shape) : int list =
      So the result is [0 x 4 x 0 x 1]
   *)
   let padding = List.length large - List.length small in
-  let padded_small = List.init padding (fun _ -> 1) @ small in
-  let strides = strides padded_small in
-  List.map2
-    (* drop singleton strides *)
-    (fun dim_size s -> if dim_size = 1 then 0 else s)
-    padded_small strides
+  let head = List.init padding (fun _ -> 0) in
+  let tail =
+    List.map2 (fun dim stride -> if dim = 1 then 0 else stride) small strides
+  in
+  head @ tail
 
 type coords = int list
 
@@ -130,7 +130,9 @@ type broadcaster = int -> int -> unit
 
 let iter_broadcast ~(small : shape) ~(large : shape) (f : broadcaster) : unit =
   let large_strides = strides large in
-  let small_strides = broadcast_strides ~small ~large in
+  let small_strides =
+    broadcast_strides ~small ~strides:(strides small) ~large
+  in
   iter_coords large (fun coords ->
       let small_offset = dotprod small_strides coords in
       let large_offset = dotprod large_strides coords in
@@ -228,7 +230,5 @@ let xor_step ~(lr : float) : expr list =
   let loss = mul (const 0.5) (sum_to (mul error error) []) in
   let grads = gradient shapes loss ~wrt:(List.map fst params) in
   let neg_lr = const (-.lr) in
-  let update (param, shape) grad =
-    add param (mul grad (expand neg_lr shape))
-  in
-  loss :: grads @ List.map2 update params grads
+  let update (param, shape) grad = add param (mul grad (expand neg_lr shape)) in
+  (loss :: grads) @ List.map2 update params grads

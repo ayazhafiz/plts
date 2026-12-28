@@ -8,7 +8,7 @@ let projected_index ~small ~large =
       let index = if stride = 1 then "i" else Printf.sprintf "(i / %d)" stride in
       let coord = Printf.sprintf "(%s %% %d)" index dim in
       Some (if step = 1 then coord else Printf.sprintf "%s * %d" coord step))
-      (List.combine large (strides large)) (broadcast_strides ~small ~large)
+      (List.combine large (strides large)) (broadcast_strides ~small ~strides:(strides small) ~large)
   in
   match List.filter_map Fun.id terms with [] -> "0" | xs -> String.concat " + " xs
 
