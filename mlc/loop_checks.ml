@@ -70,7 +70,15 @@ let lowering =
      [square;h;square] [{write=h.id; reads=[x.id]}; {write=z.id; reads=[h.id;y.id]};
                         {write=square.id; reads=[z.id;z.id]}];
    schedule_case "addition reads both inputs and writes only the sum" [|[3];[3]|]
-     [sum] [{write=sum.id; reads=[x.id;y.id]}]]
+     [sum] [{write=sum.id; reads=[x.id;y.id]}];
+   test "scalar and pointwise kernels use their own loop bounds" (fun () ->
+       let scaled = mul (expand c [3;2]) z in
+       let p = lower (check [|[2;3];[2]|] [scaled]) in
+       let axes e = (List.find (fun k -> k.dst.base = e.id) p.kernels).iter_axes in
+       dims "scalar literal" [] (axes c);
+       dims "ReLU before transpose" [2;3] (axes h);
+       dims "addition after transpose" [3;2] (axes z);
+       dims "multiply by expanded scalar" [3;2] (axes scaled))]
 
 let native ?fused name shapes inputs roots =
   test name (fun () ->
