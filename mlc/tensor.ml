@@ -1,6 +1,6 @@
 open Scalar
 
-type shape = int list
+type shape = int list [@@deriving show]
 type buffer = float array
 
 let matmul a b = reify (Matmul (a, b))
@@ -30,23 +30,32 @@ let offset (shape : shape) (coords : int list) : int =
 
 (* 2B: operands have already been checked. Add Expand and Sum_to in 2D. *)
 let infer (inputs : shape array) (e : shape op) : shape =
-  match e with
-  | Slot i ->
-      let m = inputs.(i) in
-      let _ = numel m in
-      m
-  | Const _ -> []
-  | Add (m, n) | Mul (m, n) -> if m = n then m else invalid_arg "invalid"
-  | Matmul ([ i; j ], [ j'; k ]) ->
-      if j <> j' then invalid_arg "invalid dim";
-      [ i; k ]
-  | Matmul _ -> invalid_arg "needs 2d"
-  | Transpose [ i; j ] -> [ j; i ]
-  | Transpose _ -> invalid_arg "needs 2d"
-  | Relu m -> m
-  | Positive m -> m
-  | Expand (_, _) -> failwith "todo"
-  | Sum_to (_, _) -> failwith "todo"
+  let error reason =
+    invalid_arg (Format.asprintf "%a: %s" (pp_op pp_shape) e reason)
+  in
+  let dst =
+    match e with
+    | Slot i ->
+        if i < 0 || i >= Array.length inputs then
+          error (Printf.sprintf "unbound slot; input count: %d" (Array.length inputs));
+        inputs.(i)
+    | Const _ -> []
+    | Add (m, n) | Mul (m, n) ->
+        if m <> n then error "pointwise operands must have identical shapes";
+        m
+    | Matmul ([ i; j ], [ j'; k ]) ->
+        if j <> j' then
+          error (Printf.sprintf "left columns (%d) must equal right rows (%d)" j j');
+        [ i; k ]
+    | Matmul _ -> error "expected two rank-2 matrices"
+    | Transpose [ i; j ] -> [ j; i ]
+    | Transpose _ -> error "expected a rank-2 matrix"
+    | Relu m | Positive m -> m
+    | Expand (_, _) | Sum_to (_, _) -> failwith "todo"
+  in
+  (try ignore (numel dst) with Invalid_argument reason ->
+    error (Printf.sprintf "invalid result %s: %s" (show_shape dst) reason));
+  dst
 
 type checked = { roots : expr list; shape : tag -> shape }
 

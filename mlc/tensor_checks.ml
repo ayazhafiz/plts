@@ -4,7 +4,6 @@ open Check_helpers
 
 let dims = Alcotest.(check (list int))
 let buffers = outputs Alcotest.(check (array (float 1e-7)))
-let show_dims = [%show: int list]
 
 (* Alcotest captures each case's output and exits after reporting results. *)
 let observations = Buffer.create 256
@@ -21,9 +20,9 @@ let shapes label names inputs roots expected =
 let reject inputs e =
   let rec pp ppf node = pp_op pp ppf node.op in
   let context =
-    Format.asprintf "%a with inputs %s" pp e ([%show: int list array] inputs)
+    Format.asprintf "%a with inputs %s" pp e ([%show: shape array] inputs)
   in
-  invalid context ~show:(fun graph -> "inferred " ^ show_dims (graph.shape e.id))
+  invalid context ~show:(fun graph -> "inferred " ^ show_shape (graph.shape e.id))
     (fun () -> check inputs [ e ])
 
 let layout =
@@ -44,12 +43,12 @@ let layout =
         List.iter
           (fun s ->
             let i = List.map (fun _ -> 0) s in
-            invalid ("numel " ^ show_dims s) (fun () -> numel s);
-            invalid ("strides " ^ show_dims s) (fun () -> strides s);
-            invalid ("offset " ^ show_dims s ^ " " ^ show_dims i) (fun () -> offset s i))
+            invalid ("numel " ^ show_shape s) (fun () -> numel s);
+            invalid ("strides " ^ show_shape s) (fun () -> strides s);
+            invalid ("offset " ^ show_shape s ^ " " ^ show_shape i) (fun () -> offset s i))
           [ [ 0 ]; [ -1; 2 ]; [ max_int; 2 ]; [ (max_int / 2) + 2; 4 ] ];
         List.iter
-          (fun i -> invalid ("offset [2; 3] " ^ show_dims i) (fun () -> offset [ 2; 3 ] i))
+          (fun i -> invalid ("offset [2; 3] " ^ show_shape i) (fun () -> offset [ 2; 3 ] i))
           [ [ 0; 3 ]; [ 1; -1 ]; [ 2; 0 ]; [ 1 ]; [ 0; 1; 0 ] ]);
   ]
 
@@ -73,7 +72,10 @@ let typing =
           [
             matmul a b; add a b; mul a (const 1.); transpose (const 0.); input 2;
           ];
-        reject [| [ 2; 0 ] |] a);
+        reject [| [ 2; 0 ] |] a;
+        (* The final [max_int; 1] fits, but the intermediate [max_int; 2] does not. *)
+        reject [| [ max_int; 1 ]; [ 1; 2 ]; [ 2; 1 ] |]
+          (matmul (matmul a b) (input 2)));
     test "typed matrix product snapshot" (fun () ->
         let actual = Snapshot.render_file Typed_fixture.text in
         let ir =
