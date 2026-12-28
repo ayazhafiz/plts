@@ -188,6 +188,10 @@ let reductions =
       [ matmul (transpose x) (transpose y) ];
     native "sum of broadcast view" matrix data
       [ sum_to (expand (transpose x) [ 4; 3; 2 ]) [ 3; 1 ] ];
+    native "contiguous dot product sums products"
+      [| [ 1; 2 ]; [ 2; 1 ] |]
+      [| [| 2.; 3. |]; [| 4.; 5. |] |]
+      [ matmul x y ];
   ]
 
 let planned g =
