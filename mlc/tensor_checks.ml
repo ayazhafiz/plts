@@ -19,6 +19,20 @@ let shapes inputs roots expected =
     (fun e want -> dims "root shape" want (graph.shape e.id))
     roots expected
 
+let reject inputs e =
+  let rec pp ppf node = pp_op pp ppf node.op in
+  let context () =
+    Format.asprintf "%a with inputs %s" pp e ([%show: int list array] inputs)
+  in
+  match check inputs [ e ] with
+  | exception Invalid_argument _ -> ()
+  | exception exn ->
+      Alcotest.failf "%s: expected Invalid_argument, got %s" (context ())
+        (Printexc.to_string exn)
+  | graph ->
+      Alcotest.failf "%s: expected Invalid_argument, inferred %s" (context ())
+        ([%show: int list] (graph.shape e.id))
+
 let layout =
   [
     test "scalar and cube" (fun () ->
@@ -61,11 +75,11 @@ let typing =
     test "reject before evaluation" (fun () ->
         let a = input 0 and b = input 1 in
         List.iter
-          (fun e -> invalid (fun () -> check [| [ 2; 3 ]; [ 1; 3 ] |] [ e ]))
+          (reject [| [ 2; 3 ]; [ 1; 3 ] |])
           [
             matmul a b; add a b; mul a (const 1.); transpose (const 0.); input 2;
           ];
-        invalid (fun () -> check [| [ 2; 0 ] |] [ a ]));
+        reject [| [ 2; 0 ] |] a);
     test "typed matrix product snapshot" (fun () ->
         let actual = Snapshot.render_file Typed_fixture.text in
         let ir =
@@ -158,7 +172,7 @@ let movement =
     test "equal element counts do not imply expansion" (fun () ->
         let x = input 0 in
         List.iter
-          (fun e -> invalid (fun () -> check [| [ 2; 3 ] |] [ e ]))
+          (reject [| [ 2; 3 ] |])
           [
             expand x [ 3; 2 ];
             sum_to x [ 3; 2 ];
