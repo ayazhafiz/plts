@@ -90,31 +90,38 @@ type program = { kernels : kernel list; outputs : (shape * view) list }
 let lower (g : checked) : program =
   let topo, _ = schedule g.roots in
   let lview e = Load (view g e) in
-  let lower_expr e =
+  let lower_kernel (e : Scalar.expr) : kernel option =
+    let dst = view g e in
     let dst_shape = g.shape e.id in
-    let expr, mode, iter_axes =
-      match e.op with
-      | Slot _ -> (lview e, Store, [])
-      | Const f -> (Const f, Store, [])
-      | Add (m, n) -> (Add (lview m, lview n), Store, dst_shape)
-      | Mul (m, n) -> (Mul (lview m, lview n), Store, dst_shape)
-      | Matmul (_, _) -> failwith "matmul: 3e"
-      | Transpose _ -> (lview e, Store, dst_shape)
-      | Relu m -> (Relu (lview m), Store, dst_shape)
-      | Positive m -> (Positive (lview m), Store, dst_shape)
-      | Expand (_, _) -> (lview e, Store, dst_shape)
-      | Sum_to (_, _) -> failwith "sum_to: 3e"
-    in
-    { dst = view g e; dst_shape; iter_axes; expr; mode }
+    match e.op with
+    | Slot _ -> None
+    | Const f ->
+        Some { dst; dst_shape; iter_axes = []; expr = Const f; mode = Store }
+    | Add (m, n) ->
+        Some
+          {
+            dst;
+            dst_shape;
+            iter_axes = [];
+            expr = Add (lview m, lview n);
+            mode = Store;
+          }
+    | Mul (m, n) -> (Mul (lview m, lview n), Store, dst_shape)
+    | Matmul (_, _) -> failwith "matmul: 3e"
+    | Transpose _ -> (lview e, Store, dst_shape)
+    | Relu m -> (Relu (lview m), Store, dst_shape)
+    | Positive m -> (Positive (lview m), Store, dst_shape)
+    | Expand (_, _) -> (lview e, Store, dst_shape)
+    | Sum_to (_, _) -> failwith "sum_to: 3e"
   in
-  let kernels = List.map lower_expr topo in
+  let kernels = List.filter_map lower_expr topo in
   let outputs = List.map (fun e -> (g.shape e.id, view g e)) g.roots in
   { kernels; outputs }
 
 let steps ({ kernels; _ } : program) : step list =
   let rec get_reads (e : expr) : tag list =
     match e with
-    | Load v -> ( match v.base with `Slot _ -> [] | `Node _ -> [ v.base ])
+    | Load v -> [ v.base ]
     | Const _ -> []
     | Add (m, n) | Mul (m, n) -> get_reads m @ get_reads n
     | Relu m | Positive m -> get_reads m
