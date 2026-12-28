@@ -98,10 +98,34 @@ let check inputs roots =
 let project shape =
   let rec walk = function
     | [], _ -> []
-    | d :: shape, c :: coords -> min (d - 1) c :: walk (shape, coords)
+    | d :: shape, c :: coords ->
+        (* broadcasting *)
+        let c' = if d = 1 then 0 else c in
+        c' :: walk (shape, coords)
     | _ :: shape, [] -> 0 :: walk (shape, [])
   in
   fun coords -> walk (List.rev shape, List.rev coords) |> List.rev
+
+type coords = int list
+
+let iter_coords (shape : shape) (f : coords -> unit) : unit =
+  let rec go shape coords =
+    match shape with
+    | [] -> f coords
+    | d :: shape' ->
+        Seq.init d Fun.id |> Seq.iter (fun c -> go shape' (coords @ [ c ]))
+  in
+  go shape []
+
+type broadcaster = int -> int -> unit
+
+let iter_broadcast ~(small : shape) ~(large : shape) (f : broadcaster) : unit =
+  let proj = project small in
+  iter_coords large (fun large_coords ->
+      let small_coords = proj large_coords in
+      let small_offset = offset small small_coords in
+      let large_offset = offset large large_coords in
+      f small_offset large_offset)
 
 let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
     buffer =
@@ -137,30 +161,16 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
   | Transpose _ -> invalid_arg "Transpose is 2D"
   | Relu (_, a) -> Array.map (fun n -> if n < 0. then 0. else n) a
   | Positive (_, a) -> Array.map (fun n -> if n <= 0. then 0. else 1.) a
-  | Expand ((src_shape, src_buf), ([ m; n ] as dst_shape)) ->
+  | Expand ((src_shape, src_buf), dst_shape) ->
       let r = Array.make (numel dst_shape) 0. in
-      let proj = project src_shape in
-      for i = 0 to m - 1 do
-        for j = 0 to n - 1 do
-          let dst_offset = offset dst [ i; j ] in
-          let src_offset = offset src_shape (proj [ i; j ]) in
-          r.(dst_offset) <- src_buf.(src_offset)
-        done
-      done;
+      iter_broadcast ~small:src_shape ~large:dst_shape (fun src_i dst_i ->
+          r.(dst_i) <- src_buf.(src_i));
       r
-  | Expand _ -> invalid_arg "Expand is 2D"
-  | Sum_to ((([ m; n ] as src_shape), src_buf), dst_shape) ->
+  | Sum_to ((src_shape, src_buf), dst_shape) ->
       let r = Array.make (numel dst_shape) 0. in
-      let proj = project dst_shape in
-      for i = 0 to m - 1 do
-        for j = 0 to n - 1 do
-          let dst_offset = offset dst_shape (proj [ i; j ]) in
-          let src_offset = offset src_shape [ i; j ] in
-          r.(dst_offset) <- r.(dst_offset) +. src_buf.(src_offset)
-        done
-      done;
+      iter_broadcast ~small:dst_shape ~large:src_shape (fun dst_i src_i ->
+          r.(dst_i) <- r.(dst_i) +. src_buf.(src_i));
       r
-  | Sum_to _ -> invalid_arg "Sum_to is 2D"
 
 let eval bindings { roots; shape } =
   let value =
