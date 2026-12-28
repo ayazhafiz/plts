@@ -297,6 +297,24 @@ let ad =
         buffers "ReLU mask" [ "dx" ]
           [ [| 0.; 0.; 1. |] ]
           (eval [| [| -1.; 0.; 3. |] |] (check env gs)));
+    test "Positive has zero slope below, at and above zero" (fun () ->
+        let x = input 0 and env = [| [ 3 ] |] in
+        let gs = gradient env (sum_to (positive x) []) ~wrt:[ x ] in
+        shapes "Positive" [ "dx" ] env gs [ [ 3 ] ];
+        buffers "sum(Positive(x))" [ "dx" ] [ [| 0.; 0.; 0. |] ]
+          (eval [| [| -1.; 0.; 3. |] |] (check env gs)));
+    test "Positive blocks the entire path through x + x" (fun () ->
+        let x = input 0 and env = [| [ 3 ] |] in
+        let loss = sum_to (positive (add x x)) [] in
+        let gs = gradient env loss ~wrt:[ x ] in
+        buffers "sum(Positive(x + x))" [ "dx" ] [ [| 0.; 0.; 0. |] ]
+          (eval [| [| -1.; 0.; 3. |] |] (check env gs)));
+    test "Positive leaves the other use of a shared node intact" (fun () ->
+        let x = input 0 and env = [| [ 3 ] |] in
+        let h = add x x in
+        let gs = gradient env (sum_to (add h (positive h)) []) ~wrt:[ x ] in
+        buffers "sum(h + Positive(h)), h = x + x" [ "dx" ] [ [| 2.; 2.; 2. |] ]
+          (eval [| [| -1.; 0.; 3. |] |] (check env gs)));
   ]
 
 let xor fixture =
