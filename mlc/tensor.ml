@@ -190,10 +190,29 @@ let eval bindings { roots; shape } =
   List.map (fun e -> snd (value e.id)) roots
 
 (* 2E: return raw expressions. The caller checks the new graph. *)
-let gradient (_inputs : shape array) (_loss : expr) ~(wrt : expr list) :
-    expr list =
-  ignore wrt;
-  failwith "2E: tensor pullbacks"
+let gradient (inputs : shape array) (loss : expr) ~(wrt : expr list) : expr list
+    =
+  let checked = check inputs (loss :: wrt) in
+  if checked.shape loss.id <> [] then invalid_arg "loss must be scalar";
+
+  let zero id = expand (const 0.) (checked.shape id) in
+
+  let pullback ~add_grad e dl_de =
+    match e.op with
+    | Relu x ->
+        (* dL/dx = dL/de * de/dx; de/dx = d/dx ReLU(x) = Positive(x) *)
+        add_grad x.id @@ mul dl_de (positive x)
+    | Matmul (x, y) ->
+        add_grad x.id @@ matmul dl_de (transpose y);
+        add_grad y.id @@ matmul (transpose x) dl_de
+    | Transpose x -> add_grad x.id @@ transpose dl_de
+    | Positive x -> add_grad x.id @@ mul dl_de (positive x)
+    | Expand (x, _) -> add_grad x.id @@ sum_to dl_de (checked.shape x.id)
+    | Sum_to (x, _) -> add_grad x.id @@ expand dl_de (checked.shape x.id)
+    | Slot _ | Const _ | Add _ | Mul _ -> assert false
+  in
+
+  Scalar.reverse ~zero ~pullback loss ~wrt
 
 (* 2F: slots X,Y,W,b,V,c. Return L, four gradients, four updated parameters. *)
 let xor_step ~lr:(_ : float) : expr list = failwith "2F: build one XOR step"
