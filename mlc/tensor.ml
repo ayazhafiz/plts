@@ -95,22 +95,6 @@ let check inputs roots =
 
 (* 2C–D: return the flat output of one node. Read input buffers only. *)
 
-(** returns a function mapping destination coordinates, e.g. (i, j, k) to source
-    coordinates, e.g. (j, 0) *)
-let project shape =
-  let rec walk = function
-    | [], _ -> []
-    | d :: shape, c :: coords ->
-        (* broadcasting *)
-        let c' = if d = 1 then 0 else c in
-        c' :: walk (shape, coords)
-    | _ :: _, [] ->
-        failwith
-          "target shape to project into cannot be larger than source \
-           coordinates"
-  in
-  fun coords -> walk (List.rev shape, List.rev coords) |> List.rev
-
 let broadcast_strides ~(small : shape) ~(large : shape) : int list =
   (* Suppose we have
      large ~ [3 x 2 x 5 x 4], strides = [40 x 20 x 4 x 1]
@@ -125,7 +109,8 @@ let broadcast_strides ~(small : shape) ~(large : shape) : int list =
   let padded_small = List.init padding (fun _ -> 1) @ small in
   let strides = strides padded_small in
   List.map2
-    (fun dim_size s -> if dim_size == 1 then 0 else s)
+    (* drop singleton strides *)
+    (fun dim_size s -> if dim_size = 1 then 0 else s)
     padded_small strides
 
 type coords = int list
