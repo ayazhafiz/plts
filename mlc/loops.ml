@@ -4,8 +4,24 @@ open Tensor
 type step = { write : tag; reads : tag list }
 type lifetime = { value : tag; first : int; last : int }
 
-let lifetimes ~outputs:(_ : tag list) (_ : step list) : lifetime list =
-  failwith "3A: lifetimes"
+let lifetimes ~outputs:(outs : tag list) (steps : step list) : lifetime list =
+  let lives = Hashtbl.create 10 in
+  let assign_life i tag =
+    match tag with
+    | `Slot _ -> ()
+    | `Node _ ->
+        let s, _ = Hashtbl.find_opt lives tag |> Option.value ~default:(i, i) in
+        Hashtbl.replace lives tag (s, i)
+  in
+  let assign_step i { write; reads } =
+    assign_life i write;
+    List.iter (assign_life i) reads
+  in
+  List.iteri assign_step steps;
+  List.iter (assign_life (List.length steps)) outs;
+  Hashtbl.to_seq lives
+  |> Seq.map (fun (value, (first, last)) -> { value; first; last })
+  |> List.of_seq
 
 type view = { base : tag; strides : int list }
 
@@ -16,7 +32,10 @@ type program = unit [@@deriving show]
 
 let lower (_ : checked) : program = failwith "3C: lower"
 let steps (_ : program) : step list = failwith "3C: steps"
-let emit ~plan:(_ : (tag * int) list) (_ : program) : string = failwith "3D: emit"
+
+let emit ~plan:(_ : (tag * int) list) (_ : program) : string =
+  failwith "3D: emit"
+
 let fuse (_ : program) : program = failwith "3F: fuse"
 
 let allocate ~size:(_ : tag -> int) (_ : lifetime list) : (tag * int) list =
