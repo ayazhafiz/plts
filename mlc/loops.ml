@@ -41,7 +41,8 @@ let view (c : checked) (e : expr) : view =
     | Add (_, _)
     | Mul (_, _)
     | Relu _ | Positive _
-    | Matmul (_, _) ->
+    | Matmul (_, _)
+    | Sum_to _ ->
         { base = id; strides = strides (c.shape id) }
     | Transpose m ->
         let { base; strides } = go m in
@@ -59,7 +60,6 @@ let view (c : checked) (e : expr) : view =
         let { base; strides } = go src in
         let small = c.shape src.id in
         { base; strides = broadcast_strides ~small ~strides ~large:dst }
-    | Sum_to _ -> { base = id; strides = strides (c.shape id) }
   in
   go e
 

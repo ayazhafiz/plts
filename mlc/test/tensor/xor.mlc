@@ -348,7 +348,7 @@ return loss, dw, db, dv, dc, w', b', v', c'
 >         n9[i * 1 + j] += n7[i * 8 + k] * s4[k * 1 + j];
 >   const float *s5 = in[5];
 >   float n11[4];
->   for (size_t i = 0; i < 4; ++i) n11[i] = s5[0];
+>   for (size_t i = 0; i < 4; ++i) n11[i] = s5[(i % 1)];
 >   float n12[4];
 >   for (size_t i = 0; i < 4; ++i) n12[i] = n9[i] + n11[i];
 >   const float *s1 = in[1];
@@ -444,7 +444,7 @@ return loss, dw, db, dv, dc, w', b', v', c'
 >   float n54[1];
 >   for (size_t i = 0; i < 1; ++i) n54[i] = n21[0];
 >   float n55[1] = {0};
->   for (size_t i = 0; i < 4; ++i) n55[0] += n37[i];
+>   for (size_t i = 0; i < 4; ++i) n55[(i % 1)] += n37[i];
 >   float n56[1];
 >   for (size_t i = 0; i < 1; ++i) n56[i] = n54[i] + n55[i];
 >   float n57[1];
