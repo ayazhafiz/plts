@@ -22,11 +22,13 @@ let strides (shape : shape) : int list =
   let step (size, acc) d = (checked_product size d, size :: acc) in
   snd (List.fold_left step (1, []) (List.rev shape))
 
+let dotprod u v = List.fold_left2 (fun a s o -> a + (s * o)) 0 u v
+
 let offset (shape : shape) (coords : int list) : int =
   if List.length shape != List.length coords then invalid_arg "dims must match";
   List.iter2 (fun d c -> if c < 0 || c >= d then invalid_arg "OOB") shape coords;
   let stride = strides shape in
-  List.fold_left2 (fun a s o -> a + (s * o)) 0 stride coords
+  dotprod stride coords
 
 let can_expand src dst =
   let rec walk = function
@@ -109,6 +111,23 @@ let project shape =
   in
   fun coords -> walk (List.rev shape, List.rev coords) |> List.rev
 
+let broadcast_strides ~(small : shape) ~(large : shape) : int list =
+  (* Suppose we have
+     large ~ [3 x 2 x 5 x 4], strides = [40 x 20 x 4 x 1]
+     small ~ [    2 x 1 x 4], strides = [      4 x 4 x 1]
+     Note that we have no 4th dimension in strides, so the first becomes 0
+     We no longer have 5 rows, we only have 1 row, so we actually don't want to
+     move along rows anymore either, as each row should be duplicated for the 5
+     in large.
+     So the result is [0 x 4 x 0 x 1]
+  *)
+  let padding = List.length large - List.length small in
+  let padded_small = List.init padding (fun _ -> 1) @ small in
+  let strides = strides padded_small in
+  List.map2
+    (fun dim_size s -> if dim_size == 1 then 0 else s)
+    padded_small strides
+
 type coords = int list
 
 let iter_coords (shape : shape) (f : coords -> unit) : unit =
@@ -125,11 +144,11 @@ let iter_coords (shape : shape) (f : coords -> unit) : unit =
 type broadcaster = int -> int -> unit
 
 let iter_broadcast ~(small : shape) ~(large : shape) (f : broadcaster) : unit =
-  let proj = project small in
-  iter_coords large (fun large_coords ->
-      let small_coords = proj large_coords in
-      let small_offset = offset small small_coords in
-      let large_offset = offset large large_coords in
+  let large_strides = strides large in
+  let small_strides = broadcast_strides ~small ~large in
+  iter_coords large (fun coords ->
+      let small_offset = dotprod small_strides coords in
+      let large_offset = dotprod large_strides coords in
       f small_offset large_offset)
 
 let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
