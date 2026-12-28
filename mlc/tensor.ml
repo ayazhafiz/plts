@@ -81,7 +81,9 @@ let check inputs roots =
 let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
     buffer =
   match op with
-  | Slot i -> bindings.(i)
+  | Slot i ->
+      let r = bindings.(i) in
+      if Array.length r <> numel dst then invalid_arg "input not valid" else r
   | Const n -> [| n |]
   | Add ((_, a), (_, b)) -> Array.map2 ( +. ) a b
   | Mul ((_, a), (_, b)) -> Array.map2 ( *. ) a b
