@@ -3,7 +3,9 @@
 
 import argparse
 from pathlib import Path
+import re
 import subprocess
+import sys
 
 
 root = Path(__file__).resolve().parents[1]
@@ -26,7 +28,7 @@ for name, help_text in [("test", "run lab tests"), ("check", "run lab tests and 
     cmd = commands.add_parser(name, help=help_text)
     cmd.add_argument("lab", nargs="?", help="lab ID, chapter or Alcotest pattern")
     cmd.add_argument("case", nargs="?", help="case number within the lab")
-    cmd.add_argument("-v", "--verbose", action="store_true", help="show debug output")
+    cmd.add_argument("-v", "--verbose", action="store_true", help="show raw Alcotest output and debug prints")
 for name, help_text in [("snapshots", "diff snapshots"), ("show", "print generated snapshots"),
                         ("update", "rewrite inline snapshots")]:
     cmd = commands.add_parser(name, help=help_text)
@@ -34,8 +36,35 @@ for name, help_text in [("snapshots", "diff snapshots"), ("show", "print generat
 args = parser.parse_args()
 
 
+def report(output):
+    # Never filter Dune diagnostics, even if the test executable didn't start.
+    build, _, tests = output.partition("Testing `mlc'.")
+    print(build, end="")
+    for line in tests.splitlines():
+        text = line.strip()
+        if not text or text.startswith(("[SKIP]", "ASSERT ", "This run has ID",
+                                        "Full test results in", "Logs saved to", "┌", "└", "─")):
+            continue
+        case = re.match(r"│\s*\[FAIL\]\s+(\S+)\s+(\d+)", text)
+        if case:
+            print(f"\nRerun: {sys.argv[0]} test {case[1]} {case[2]}")
+        elif text.startswith(('File "', 'Called from ', 'Raised at ', 'Re-raised at ')):
+            frame = re.search(r'"(mlc/[^"]+)", lines? (\d+)', text)
+            if frame:
+                print(f"  at {frame[1]}:{frame[2]}")
+        else:
+            print(line)
+    sys.stdout.flush()
+
+
 def run(exe, *argv):
-    return subprocess.run(["dune", "exec", f"mlc/{exe}.exe", "--", *argv], cwd=root).returncode
+    command = ["dune", "exec", f"mlc/{exe}.exe", "--", *argv]
+    if exe == "check" and argv[0] == "test" and not args.verbose:
+        result = subprocess.run(command + ["--color=never", "--show-errors"], cwd=root,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        report(result.stdout)
+        return result.returncode
+    return subprocess.run(command, cwd=root).returncode
 
 
 if args.command == "list":

@@ -89,7 +89,7 @@ let typing =
 
 let forward =
   [
-    test "rectangular product, transpose, repeated root and new binding"
+    test "rebind x: mixed signs, then zeros"
       (fun () ->
         let p = matmul (input 0) (input 1) in
         let g =
@@ -98,19 +98,24 @@ let forward =
             [ p; transpose p; relu p; positive p; p ]
         in
         let run x = eval [| x; [| 1.; -2.; 3. |] |] g in
+        let names =
+          [ "x @ w"; "Transpose(x @ w)"; "Relu(x @ w)";
+            "Positive(x @ w), 1 only for values > 0"; "x @ w again" ]
+        in
+        let binding label x expected =
+          let actual = run x in
+          (match actual with
+          | p :: _ :: r :: mask :: _ ->
+              observe "2C  %s: x @ w=%s relu=%s positive=%s\n" label
+                (values p) (values r) (values mask)
+          | _ -> ());
+          buffers label names expected actual
+        in
         let v = [| 6.; -4. |] in
-        let actual = run [| 1.; 2.; 3.; 0.; 2.; 0. |] in
-        (match actual with
-        | p :: _ :: r :: mask :: _ ->
-            observe "2C  x @ w=%s relu=%s positive=%s\n" (values p) (values r)
-              (values mask)
-        | _ -> ());
-        let names = [ "x @ w"; "transpose"; "relu"; "positive"; "x @ w again" ] in
-        buffers "mixed signs" names
-          [ v; v; [| 6.; 0. |]; [| 1.; 0. |]; v ]
-          actual;
+        binding "first run (mixed signs)" [| 1.; 2.; 3.; 0.; 2.; 0. |]
+          [ v; v; [| 6.; 0. |]; [| 1.; 0. |]; v ];
         let z = [| 0.; 0. |] in
-        buffers "zero" names [ z; z; z; z; z ] (run (Array.make 6 0.));
+        binding "second run (x is all zeros)" (Array.make 6 0.) [ z; z; z; z; z ];
         invalid "eval x:[2; 3] with one element" (fun () -> run [| 0. |]));
     test "transpose actually moves data" (fun () ->
         let x = input 0 in
