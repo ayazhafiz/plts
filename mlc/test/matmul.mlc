@@ -1,5 +1,6 @@
 # +ir -print
 # +cse -print
+# +shapes -print
 input x [32,784]
 input w [784,128]
 let a = x @ w
