@@ -37,7 +37,9 @@ let infer (inputs : shape array) (e : shape op) : shape =
     match e with
     | Slot i ->
         if i < 0 || i >= Array.length inputs then
-          error (Printf.sprintf "unbound slot; input count: %d" (Array.length inputs));
+          error
+            (Printf.sprintf "unbound slot; input count: %d"
+               (Array.length inputs));
         inputs.(i)
     | Const _ -> []
     | Add (m, n) | Mul (m, n) ->
@@ -45,7 +47,8 @@ let infer (inputs : shape array) (e : shape op) : shape =
         m
     | Matmul ([ i; j ], [ j'; k ]) ->
         if j <> j' then
-          error (Printf.sprintf "left columns (%d) must equal right rows (%d)" j j');
+          error
+            (Printf.sprintf "left columns (%d) must equal right rows (%d)" j j');
         [ i; k ]
     | Matmul _ -> error "expected two rank-2 matrices"
     | Transpose [ i; j ] -> [ j; i ]
@@ -53,8 +56,9 @@ let infer (inputs : shape array) (e : shape op) : shape =
     | Relu m | Positive m -> m
     | Expand (_, _) | Sum_to (_, _) -> failwith "todo"
   in
-  (try ignore (numel dst) with Invalid_argument reason ->
-    error (Printf.sprintf "invalid result %s: %s" (show_shape dst) reason));
+  (try ignore (numel dst)
+   with Invalid_argument reason ->
+     error (Printf.sprintf "invalid result %s: %s" (show_shape dst) reason));
   dst
 
 type checked = { roots : expr list; shape : tag -> shape }
@@ -74,9 +78,40 @@ let check inputs roots =
   { roots; shape }
 
 (* 2C–D: return the flat output of one node. Read input buffers only. *)
-let execute (_bindings : buffer array) (_dst : shape) (_ : (shape * buffer) op)
-    : buffer =
-  failwith "2C: execute"
+let execute (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
+    buffer =
+  match op with
+  | Slot i -> bindings.(i)
+  | Const n -> [| n |]
+  | Add ((_, a), (_, b)) -> Array.map2 ( +. ) a b
+  | Mul ((_, a), (_, b)) -> Array.map2 ( *. ) a b
+  | Matmul ((([ m; n ] as asrc), a), (([ _; o ] as bsrc), b)) ->
+      let r = Array.make (m * o) 0. in
+      for i = 0 to m - 1 do
+        for k = 0 to o - 1 do
+          for j = 0 to n - 1 do
+            let cur = r.(offset dst [ i; k ]) in
+            r.(offset dst [ i; k ]) <-
+              cur +. (a.(offset asrc [ i; j ]) *. b.(offset bsrc [ j; k ]))
+          done
+        done
+      done;
+      r
+  | Matmul _ -> invalid_arg "Matmul is 2D"
+  | Transpose (([ m; n ] as src), a) ->
+      (* [1 2 3; 4 5 6] -> [1 4; 2 5; 3 6] *)
+      let r = Array.make (m * n) 0. in
+      for i = 0 to m - 1 do
+        for j = 0 to n - 1 do
+          r.(offset dst [ j; i ]) <- a.(offset src [ i; j ])
+        done
+      done;
+      r
+  | Transpose _ -> invalid_arg "Transpose is 2D"
+  | Relu (_, a) -> Array.map (fun n -> if n < 0. then 0. else n) a
+  | Positive (_, a) -> Array.map (fun n -> if n < 0. then 0. else 1.) a
+  | Expand _ -> failwith "todo expand"
+  | Sum_to _ -> failwith "todo sum_to"
 
 let eval bindings { roots; shape } =
   let value =
