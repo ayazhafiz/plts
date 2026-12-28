@@ -95,9 +95,13 @@ let check inputs roots =
 
 (** returns a function mapping destination coordinates, e.g. (i, j, k) to source
     coordinates, e.g. (j, 0) *)
-let project src =
-  let src = List.rev src in
-  fun dst_coords -> List.map2 min src (List.rev dst_coords) |> List.rev
+let project shape =
+  let rec walk = function
+    | [], _ -> []
+    | d :: shape, c :: coords -> min (d - 1) c :: walk (shape, coords)
+    | _ :: shape, [] -> 0 :: walk (shape, [])
+  in
+  fun coords -> walk (List.rev shape, List.rev coords) |> List.rev
 
 let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
     buffer =
@@ -138,12 +142,25 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
       let proj = project src_shape in
       for i = 0 to m - 1 do
         for j = 0 to n - 1 do
-          r.(offset dst [ i; j ]) <- src_buf.(offset src_shape (proj [ i; j ]))
+          let dst_offset = offset dst [ i; j ] in
+          let src_offset = offset src_shape (proj [ i; j ]) in
+          r.(dst_offset) <- src_buf.(src_offset)
         done
       done;
       r
   | Expand _ -> invalid_arg "Expand is 2D"
-  | Sum_to _ -> failwith "todo sum_to"
+  | Sum_to ((([ m; n ] as src_shape), src_buf), dst_shape) ->
+      let r = Array.make (numel dst_shape) 0. in
+      let proj = project dst_shape in
+      for i = 0 to m - 1 do
+        for j = 0 to n - 1 do
+          let dst_offset = offset dst_shape (proj [ i; j ]) in
+          let src_offset = offset src_shape [ i; j ] in
+          r.(dst_offset) <- r.(dst_offset) +. src_buf.(src_offset)
+        done
+      done;
+      r
+  | Sum_to _ -> invalid_arg "Sum_to is 2D"
 
 let eval bindings { roots; shape } =
   let value =
