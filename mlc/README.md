@@ -2,17 +2,19 @@
 
 Read [Chapter 0](book/0.md), [Chapter 1](book/1.md) or [Chapter 2](book/2.md) in the shared course reader or directly here on GitHub. The reader uses the Markdown in `mlc/book/` on `ml-compiler-course`. You only need to run the labs locally.
 
-For Chapter 2 open [tensor.ml](tensor.ml) and run `dune exec mlc/check.exe -- test 2B` with your lab ID. Each lab prints observations after the test summary. 2B automatically checks the [typed matrix snapshot](test/tensor/typed.mlc). C emission and `+eval` still require scalar programs.
+From the PLTS root, run `./mlc/run check 2B` with your lab ID to test the lab and compare every snapshot. For tests alone use `./mlc/run test 2B`. The Python 3 runner wraps the same Dune commands as the book. Run `./mlc/run --help` for examples.
+
+For Chapter 2 open [tensor.ml](tensor.ml). Each lab prints observations after the test summary. 2B automatically checks the [typed matrix snapshot](test/tensor/typed.mlc). C emission and `+eval` still require scalar programs.
 
 From the PLTS root on that branch, use an OCaml 4.14+ switch with Dune and Alcotest. Open [scalar.ml](scalar.ml) beside 1A. For 1D and the snapshots install `cc` (Clang or GCC); the checks compile and run your generated C99.
 
 ```sh
 opam install dune alcotest ppx_deriving
 eval $(opam env)
-dune exec mlc/check.exe -- test 1A
+./mlc/run test 1A
 ```
 
-Use `-- list` to see all IDs, `-- test 1` for the compiler labs, and `-- test 0` for your references in [line.ml](line.ml) and [network.ml](network.ml). Unfinished work stays outside `dune runtest`.
+Use `./mlc/run list` to see all IDs, `./mlc/run test 1` for the scalar compiler labs, and `./mlc/run test 0` for your references in [line.ml](line.ml) and [network.ml](network.ml). Without a selector, `test` and `check` include unfinished labs.
 
 Work directly on `ml-compiler-course`. Pull before editing, then commit and push your lab work for [office hours and design reviews](book/review.md). Use exercise IDs for questions. The reader shares one checklist per portal, separate from Git. A checkmark means you're ready to explain the exercise, not that you passed a test.
 
@@ -21,13 +23,13 @@ Work directly on `ml-compiler-course`. Pull before editing, then commit and push
 Start with [sharing](test/sharing.mlc), [reverse mode](test/gradient.mlc) or [a training step](test/step.mlc). Each file contains source above its `>` lines, like `co_lc/test`. Edit the source and preview the result before refreshing it:
 
 ```sh
-dune exec mlc/golden.exe -- mlc/test/sharing.mlc
-dune runtest mlc
-dune exec mlc/golden.exe -- -i mlc/test/sharing.mlc
+./mlc/run show mlc/test/sharing.mlc
+./mlc/run snapshots
+./mlc/run update mlc/test/sharing.mlc
 git diff -- mlc/test/sharing.mlc
 ```
 
-`dune runtest mlc` checks every `mlc/test/*.mlc` without rewriting it. Add a case by copying a file or starting with just the source and at least one `# +… -print` directive. The runner also reads stdin without a filename. Only `-i` writes files.
+Omit filenames to operate on every `.mlc` under `mlc/test`, including tensor fixtures. Only `update` writes files. Review the diff before accepting a new baseline. Add a case by copying a file or starting with just the source and at least one `# +… -print` directive. For stdin use `dune exec mlc/golden.exe`.
 
 `input` declares a symbolic slot and gives it a value for evaluation. `let` binds a name to arithmetic (`+`, `-`, `*`, parentheses, signed decimal literals) or to the results of `grad loss wrt x, y`. Names are defined once. `return` lists outputs in order, including repeats.
 

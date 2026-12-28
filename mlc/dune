@@ -35,5 +35,5 @@
 
 (rule
  (alias runtest)
- (deps (glob_files test/*.mlc))
+ (deps (glob_files test/*.mlc) (glob_files test/tensor/*.mlc))
  (action (run %{exe:golden.exe} --check %{deps})))

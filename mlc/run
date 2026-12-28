@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Run ML compiler labs and inspect inline golden snapshots."""
+
+import argparse
+from pathlib import Path
+import subprocess
+
+
+root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser(
+    description=__doc__,
+    epilog="""Examples from the PLTS root:
+  ./mlc/run check 2B                 Run 2B and check every snapshot
+  ./mlc/run test 2C 0 --verbose      Run one case with debug output
+  ./mlc/run snapshots                Show diffs without writing
+  ./mlc/run show mlc/test/step.mlc   Preview generated output
+  ./mlc/run update                   Refresh all snapshots, then review git diff
+
+Omitting the lab runs all tests, including unfinished exercises.
+Only update writes snapshots. File paths are relative to your current directory.""",
+    formatter_class=argparse.RawDescriptionHelpFormatter,
+)
+commands = parser.add_subparsers(dest="command", required=True)
+commands.add_parser("list", help="list labs and case numbers")
+for name, help_text in [("test", "run lab tests"), ("check", "run lab tests and check all snapshots")]:
+    cmd = commands.add_parser(name, help=help_text)
+    cmd.add_argument("lab", nargs="?", help="lab ID, chapter or Alcotest pattern")
+    cmd.add_argument("case", nargs="?", help="case number within the lab")
+    cmd.add_argument("-v", "--verbose", action="store_true", help="show debug output")
+for name, help_text in [("snapshots", "diff snapshots"), ("show", "print generated snapshots"),
+                        ("update", "rewrite inline snapshots")]:
+    cmd = commands.add_parser(name, help=help_text)
+    cmd.add_argument("files", nargs="*", type=Path, help=".mlc files (default: all under mlc/test)")
+args = parser.parse_args()
+
+
+def run(exe, *argv):
+    return subprocess.run(["dune", "exec", f"mlc/{exe}.exe", "--", *argv], cwd=root).returncode
+
+
+if args.command == "list":
+    raise SystemExit(run("check", "list"))
+
+status = 0
+if args.command in ("test", "check"):
+    selection = [arg for arg in (args.lab, args.case) if arg]
+    if args.verbose:
+        selection.append("--verbose")
+    status = run("check", "test", *selection)
+    if args.command == "test":
+        raise SystemExit(status)
+
+files = getattr(args, "files", []) or sorted((root / "mlc/test").rglob("*.mlc"))
+for path in files:
+    if path.suffix != ".mlc" or not path.is_file():
+        parser.error(f"expected an existing .mlc file: {path}")
+mode = {"update": ["-i"], "show": []}.get(args.command, ["--check"])
+result = run("golden", *mode, *(path.absolute() for path in files))
+if not result and args.command != "show":
+    action = "refreshed" if args.command == "update" else "checked"
+    print(f"Snapshots {action}: {len(files)}")
+raise SystemExit(result or status)
