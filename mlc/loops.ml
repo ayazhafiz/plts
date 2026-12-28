@@ -106,6 +106,12 @@ let lower (g : checked) : program =
     | Relu m -> pointwise (Relu (load m))
     | Positive m -> pointwise (Positive (load m))
     | Sum_to (m, _) ->
+        let iter_axes = g.shape m.id in
+        let strides =
+          broadcast_strides ~small:dst_shape ~strides:(strides dst_shape)
+            ~large:iter_axes
+        in
+        let dst = { dst with strides } in
         Some
           {
             dst;
