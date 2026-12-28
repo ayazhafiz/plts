@@ -16,10 +16,19 @@ program:
 ;
 statement:
   INPUT NAME EQ literal { Input ($2, Value $4) }
-| INPUT NAME LBRACKET dimensions RBRACKET { Input ($2, Shape $4) }
+| INPUT NAME shape { Input ($2, Shape ($3, None)) }
+| INPUT NAME shape EQ LBRACKET values RBRACKET { Input ($2, Shape ($3, Some (Array.of_list $6))) }
 | LET names EQ expr {
     match $2 with [name] -> Let (name, $4) | _ -> failwith "expected one name for an expression" }
 | LET names EQ GRAD NAME WRT names { Grad ($2, $5, $7) }
+;
+shape:
+  LBRACKET RBRACKET { [] }
+| LBRACKET dimensions RBRACKET { $2 }
+;
+values:
+  literal { [$1] }
+| literal COMMA values { $1 :: $3 }
 ;
 dimensions:
   NUMBER { [dimension $1] }
@@ -35,6 +44,16 @@ literal:
 ;
 expr:
   NAME { fun lookup -> lookup $1 }
+| NAME LPAREN expr RPAREN {
+    let op = match $1 with
+      | "relu" -> Tensor.relu | "positive" -> Tensor.positive | "transpose" -> Tensor.transpose
+      | name -> failwith ("unknown unary operation: " ^ name) in
+    fun lookup -> op ($3 lookup) }
+| NAME LPAREN expr COMMA shape RPAREN {
+    let op = match $1 with
+      | "expand" -> Tensor.expand | "sum_to" -> Tensor.sum_to
+      | name -> failwith ("unknown shape operation: " ^ name) in
+    fun lookup -> op ($3 lookup) $5 }
 | literal { fun _ -> Scalar.const $1 }
 | LPAREN expr RPAREN { $2 }
 | expr PLUS expr { fun lookup -> Scalar.add ($1 lookup) ($3 lookup) }

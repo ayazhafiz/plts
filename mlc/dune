@@ -9,7 +9,7 @@
 (library
  (name scalar_lab)
  (wrapped false)
- (modules scalar tensor c_runner)
+ (modules scalar tensor tensor_c c_runner)
  (preprocess (pps mlc_dbg ppx_deriving.show ppx_deriving.map)))
 
 (library

@@ -1,5 +1,5 @@
 (* Compile once and call the same generated function with several bindings. *)
-let run code outputs bindings =
+let run_buffers code sizes bindings =
   let src = Filename.temp_file "mlc" ".c" in
   let bin = src ^ ".exe" and data = src ^ ".txt" in
   let cleanup () =
@@ -11,13 +11,15 @@ let run code outputs bindings =
           print "#include <stdio.h>\n%s\nint main(void) {\n" code;
           List.iter (fun env ->
               print "{ const float *in[] = {";
-              Array.iter (fun v -> print "(const float[]){%h}," v) env;
+              Array.iter (fun values ->
+                  print "(const float[]){";
+                  Array.iter (print "%h,") values;
+                  print "},") env;
               print "0}; float *out[] = {";
-              for _ = 1 to outputs do print "(float[]){0}," done;
+              List.iter (print "(float[%d]){0},") sizes;
               print "}; run(in, out);\n";
-              for i = 0 to outputs - 1 do
-                print "printf(\"%%.9g\\n\", out[%d][0]);\n" i
-              done;
+              List.iteri (fun i size ->
+                  print "for (size_t j = 0; j < %d; ++j) printf(\"%%.9g\\n\", out[%d][j]);\n" size i) sizes;
               print "}\n") bindings;
           print "return 0; }\n");
       let q = Filename.quote in
@@ -25,4 +27,10 @@ let run code outputs bindings =
           (q src) (q bin) (q bin) (q data) in
       if Sys.command cmd <> 0 then failwith "C compilation or execution failed";
       In_channel.with_open_text data (fun ch ->
-          List.map (fun _ -> List.init outputs (fun _ -> float_of_string (input_line ch))) bindings))
+          List.map (fun _ -> List.map (fun size ->
+              Array.init size (fun _ -> float_of_string (input_line ch))) sizes) bindings))
+
+let run code outputs bindings =
+  run_buffers code (List.init outputs (fun _ -> 1))
+    (List.map (Array.map (fun v -> [| v |])) bindings)
+  |> List.map (List.map (fun buf -> buf.(0)))

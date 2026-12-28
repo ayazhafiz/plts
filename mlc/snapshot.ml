@@ -1,5 +1,24 @@
 open Scalar
 
+let counts graphs =
+  let kind = function
+    | Const f -> Printf.sprintf "Const %g" f
+    | Slot _ -> "Slot" | Add _ -> "Add" | Mul _ -> "Mul"
+    | Matmul _ -> "Matmul" | Transpose _ -> "Transpose" | Relu _ -> "Relu"
+    | Positive _ -> "Positive" | Expand _ -> "Expand" | Sum_to _ -> "Sum_to"
+  in
+  let rows = Hashtbl.create 16 in
+  List.iteri (fun i (graph : Tensor.checked) ->
+      List.iter (fun e ->
+          let key = kind e.op in
+          if not (Hashtbl.mem rows key) then Hashtbl.add rows key (Array.make 3 0);
+          let row = Hashtbl.find rows key in
+          row.(i) <- row.(i) + 1) (reverse_topo graph.roots)) graphs;
+  let line (key, row) = Printf.sprintf "%-12s %4d %8d %4d" key row.(0) row.(1) row.(2) in
+  let entries = List.of_seq (Hashtbl.to_seq rows) |> List.sort compare in
+  let totals = Array.of_list (List.map (fun (g : Tensor.checked) -> size g.roots) graphs) in
+  String.concat "\n" ("operation     raw simplify  cse" :: List.map line entries @ [line ("total", totals)])
+
 let ir ?shape inputs outputs roots =
   let nodes, ident = schedule roots in
   let name e = Format.asprintf "%a" ident e.id in
@@ -36,33 +55,45 @@ let render source =
         (p.pos_cnum - p.pos_bol + 1) (Lexing.lexeme lex))
   in
   let inputs, outputs, raw = Source.lower program in
-  let bindings = Array.of_list (List.map snd inputs) in
-  let simple = simplify raw in
-  let shared = cse simple in
-  let code = lazy (
-    if Source.has_shapes inputs then failwith "C emission requires scalar inputs";
-    emit_c shared) in
+  let tensor = Source.uses_tensors inputs raw in
+  let check = Tensor.check (Source.shapes inputs) in
+  let raw = check raw in
+  let simple = check (simplify raw.roots) in
+  let shared = check (cse simple.roots) in
+  let code = lazy (if tensor then Tensor_c.emit shared else emit_c shared.roots) in
   let evaluate () =
-    let env = Array.map (function Source.Value f -> f | Shape _ ->
-      failwith "eval requires scalar values; use +shapes for tensor inputs") bindings in
-    let row label values =
-      let fields = List.map2 (Printf.sprintf "%s=%.9g") outputs values in
-      label ^ ": " ^ String.concat ", " fields
+    let env = Source.buffers inputs in
+    let run graph =
+      if tensor then Tensor.eval env graph
+      else let scalars = Array.map (fun v -> v.(0)) env in
+        List.map (fun e -> [| eval scalars e |]) graph.roots
     in
-    let run roots = List.map (eval env) roots in
-    let native = C_runner.run (Lazy.force code) (List.length outputs) [env] in
+    let sizes = List.map (fun e -> Tensor.numel (shared.shape e.id)) shared.roots in
+    let native = C_runner.run_buffers (Lazy.force code) sizes [env] in
+    let row label values =
+      let field name buf =
+        let elements = Array.to_list (Array.map (Printf.sprintf "%.9g") buf) in
+        if tensor then "  " ^ name ^ " = [" ^ String.concat ", " elements ^ "]"
+        else name ^ "=" ^ List.hd elements
+      in
+      let fields = List.map2 field outputs values in
+      if tensor then label ^ ":\n" ^ String.concat "\n" fields
+      else label ^ ": " ^ String.concat ", " fields
+    in
     String.concat "\n" [row "ir" (run raw); row "simplify" (run simple);
       row "cse" (run shared); row "C" (List.hd native)]
   in
+  let stage (graph : Tensor.checked) =
+    let shape = if tensor then Some graph.shape else None in
+    ir ?shape inputs outputs graph.roots
+  in
   let section line =
     let text = match line with
-      | "# +ir -print" -> ir inputs outputs raw
-      | "# +shapes -print" ->
-          let dims = Array.map (function Source.Value _ -> [] | Shape s -> s) bindings in
-          let graph = Tensor.check dims raw in
-          ir ~shape:graph.shape inputs outputs raw
-      | "# +simplify -print" -> ir inputs outputs simple
-      | "# +cse -print" -> ir inputs outputs shared
+      | "# +counts -print" -> counts [raw; simple; shared]
+      | "# +ir -print" -> ir inputs outputs raw.roots
+      | "# +shapes -print" -> ir ~shape:raw.shape inputs outputs raw.roots
+      | "# +simplify -print" -> stage simple
+      | "# +cse -print" -> stage shared
       | "# +c -print" -> Lazy.force code
       | "# +eval -print" -> evaluate ()
       | _ -> failwith ("unknown snapshot command: " ^ line)

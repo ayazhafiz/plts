@@ -4,7 +4,7 @@ Read [Chapter 0](book/0.md), [Chapter 1](book/1.md) or [Chapter 2](book/2.md) in
 
 From the PLTS root, run `./mlc/run check 2B` with your lab ID to test the lab and compare every snapshot. For tests alone use `./mlc/run test 2B`. The Python 3 runner wraps the same Dune commands as the book. Run `./mlc/run --help` for examples.
 
-For Chapter 2 open [tensor.ml](tensor.ml). Each lab prints observations after the test summary. 2B automatically checks the [typed matrix snapshot](test/tensor/typed.mlc). C emission and `+eval` still require scalar programs.
+For Chapter 2 open [tensor.ml](tensor.ml). Each lab prints observations after the test summary. 2B checks the [typed matrix snapshot](test/tensor/typed.mlc). 2F compares the interpreter and compiled C against Chapter 0. See the [XOR snapshot](test/tensor/xor.mlc) for all nine outputs.
 
 From the PLTS root on that branch, use an OCaml 4.14+ switch with Dune and Alcotest. Open [scalar.ml](scalar.ml) beside 1A. For 1D and the snapshots install `cc` (Clang or GCC); the checks compile and run your generated C99.
 
@@ -33,7 +33,9 @@ Omit filenames to operate on every `.mlc` under `mlc/test`, including tensor fix
 
 `input` declares a symbolic slot and gives it a value for evaluation. `let` binds a name to arithmetic (`+`, `-`, `*`, parentheses, signed decimal literals) or to the results of `grad loss wrt x, y`. Names are defined once. `return` lists outputs in order, including repeats.
 
-Choose `ir` for the graph after differentiation, `simplify` for local rewrites, `cse` for shared computations, `c` for C99, and `eval` for the three interpreter results and an actual compiled run. Directives select what to display, not which optimizations run. Inspect numerical changes before accepting a diff: OCaml uses binary64 and C uses binary32.
+For tensors, `input x [2,2] = [1,2,3,4]` supplies a flat row-major buffer. Omit `= [...]` for shape-only examples without `+eval`. Use `@` for matrix multiplication and `*` for elementwise multiplication. `relu(x)`, `positive(x)`, `transpose(x)`, `expand(x, [2,3])` and `sum_to(x, [])` build the corresponding tensor nodes. Broadcast constants explicitly, including the minus sign in a tensor subtraction.
+
+Choose `counts` for the operation counts by pass, `ir` for the graph after differentiation, `shapes` for its typed form, `simplify` for local rewrites, `cse` for shared computations, `c` for C99, and `eval` for the three interpreter results and an actual compiled run. Directives select what to display, not which optimizations run. Inspect numerical changes before accepting a diff: OCaml uses binary64 and C uses binary32. The reference C emitter uses one stack array per temporary, so keep examples small.
 
 ## Inspect locals without editing the lab
 

@@ -341,15 +341,22 @@ let xor fixture =
           ([| Network.loss p x y |] :: pack (Network.gradient p x y))
           @ pack next
         in
-        let actual = eval (Array.of_list (flat x :: flat y :: bindings)) g in
+        let inputs = Array.of_list (flat x :: flat y :: bindings) in
+        let actual = eval inputs g in
         (match actual with
         | [| loss |] :: _ -> observe "2F  step %d loss=%.9g\n" i loss
         | _ -> ());
         buffers (Printf.sprintf "step %d" i) names expected actual;
-        (next, List.filteri (fun i _ -> i >= 5) actual)
+        (next, List.filteri (fun i _ -> i >= 5) actual, (inputs, expected))
       in
-      let next, bindings = step 1 initial (pack initial) in
-      ignore (step 2 next bindings))
+      let next, bindings, first = step 1 initial (pack initial) in
+      let _, _, second = step 2 next bindings in
+      let inputs, expected = List.split [ first; second ] in
+      let sizes = List.map numel ([] :: params @ params) in
+      let compiled = C_runner.run_buffers (Tensor_c.emit g) sizes inputs in
+      let compare = outputs Alcotest.(check (array (float 2e-5))) in
+      outputs (fun label -> compare label names) "C99" [ "step 1"; "step 2" ]
+        expected compiled)
 
 let cases fixture =
   [

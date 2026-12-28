@@ -19,10 +19,10 @@ return a, twice
 
 > +cse -print
 > 4 nodes
-> s0 = input x
-> s1 = input w
-> n2 = s0 @ s1
-> n3 = n2 + n2
+> s0 : [32,784] = input x
+> s1 : [784,128] = input w
+> n2 : [32,128] = s0 @ s1
+> n3 : [32,128] = n2 + n2
 > return a=n2, twice=n3
 
 > +shapes -print
