@@ -222,8 +222,8 @@ let xor_step ~(lr : float) : expr list =
   let shapes =
     [| [ 4; 2 ]; [ 4; 1 ]; [ 2; 8 ]; [ 1; 8 ]; [ 8; 1 ]; [ 1; 1 ] |]
   in
-  let h = relu @@ add (mul x w) b in
-  let p = add (mul h v) c in
+  let h = relu @@ add (matmul x w) (expand b [ 4; 8 ]) in
+  let p = add (matmul h v) c in
   let y_shape = shapes.(1) in
   let error = add p (mul y (expand (const (-1.)) y_shape)) in
   let error_sum = mul (transpose error) error in
