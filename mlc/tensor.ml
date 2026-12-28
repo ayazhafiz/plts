@@ -54,7 +54,16 @@ let infer_op (inputs : shape array) (e : shape op) : shape =
     | Transpose [ i; j ] -> [ j; i ]
     | Transpose _ -> error "expected a rank-2 matrix"
     | Relu m | Positive m -> m
-    | Expand (_, _) | Sum_to (_, _) -> failwith "todo"
+    | Expand (src, dst) ->
+        if List.length dst < List.length src then
+          error "cannot expand to lower dim";
+        List.iter2 (fun s d -> if s > 1 && d <> s then error "invalid") src dst;
+        dst
+    | Sum_to (src, dst) ->
+        if List.length dst < List.length src then
+          error "cannot expand to lower dim";
+        List.iter2 (fun s d -> if d > 1 && d <> s then error "invalid") src dst;
+        dst
   in
   (try ignore (numel dst)
    with Invalid_argument reason ->
