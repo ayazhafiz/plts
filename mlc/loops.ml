@@ -90,7 +90,7 @@ type program = { kernels : kernel list; outputs : (shape * view) list }
 let lower (g : checked) : program =
   let topo, _ = schedule g.roots in
   let lview e = Load (view g e) in
-  let lower_kernel (e : Scalar.expr) : kernel option =
+  let lower_expr (e : Scalar.expr) : kernel option =
     let dst = view g e in
     let dst_shape = g.shape e.id in
     match e.op with
@@ -106,12 +106,36 @@ let lower (g : checked) : program =
             expr = Add (lview m, lview n);
             mode = Store;
           }
-    | Mul (m, n) -> (Mul (lview m, lview n), Store, dst_shape)
+    | Mul (m, n) ->
+        Some
+          {
+            dst;
+            dst_shape;
+            iter_axes = [];
+            expr = Mul (lview m, lview n);
+            mode = Store;
+          }
     | Matmul (_, _) -> failwith "matmul: 3e"
-    | Transpose _ -> (lview e, Store, dst_shape)
-    | Relu m -> (Relu (lview m), Store, dst_shape)
-    | Positive m -> (Positive (lview m), Store, dst_shape)
-    | Expand (_, _) -> (lview e, Store, dst_shape)
+    | Transpose _ -> None
+    | Relu m ->
+        Some
+          {
+            dst;
+            dst_shape;
+            iter_axes = [];
+            expr = Relu (lview m);
+            mode = Store;
+          }
+    | Positive m ->
+        Some
+          {
+            dst;
+            dst_shape;
+            iter_axes = [];
+            expr = Positive (lview m);
+            mode = Store;
+          }
+    | Expand (_, _) -> None
     | Sum_to (_, _) -> failwith "sum_to: 3e"
   in
   let kernels = List.filter_map lower_expr topo in
