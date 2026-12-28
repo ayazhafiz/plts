@@ -22,7 +22,9 @@ let live =
    trace "repeated operand, dead result" [] ab [a,0,1; b,1,1];
    trace "late read after a gap" [c] (ab @ [{write=c; reads=[a;b]}]) [a,0,2; b,1,2; c,2,3];
    trace "early output, repeated output, borrowed input" [a;x;a] (ab @ [{write=c; reads=[b]}])
-     [a,0,3; b,1,2; c,2,2]]
+     [a,0,3; b,1,2; c,2,2];
+   trace "same tags, reversed write order" [a]
+     [{write=b; reads=[x]}; {write=a; reads=[b]}] [b,0,1; a,1,2]]
 
 let layout name shape root base expected =
   test name (fun () ->
