@@ -123,8 +123,77 @@ let steps ({ kernels; _ } : program) : step list =
     (function k -> { write = k.dst.base; reads = get_reads k.expr })
     kernels
 
-let emit ~plan:(_ : (tag * int) list) (_ : program) : string =
-  failwith "3D: emit"
+let emit ~(plan : (tag * int) list) ({ kernels; outputs } : program) : string =
+  let open Format in
+  let buf = Buffer.create 64 in
+  let ppf = Format.formatter_of_buffer buf in
+  let names = Hashtbl.create 16 in
+  List.iteri (fun i (t, _) -> Hashtbl.add names t i) plan;
+  let ident ppf = function
+    | `Node _ as id -> fprintf ppf "n%d" (Hashtbl.find names id)
+    | `Slot n -> fprintf ppf "in[%d]" n
+    | `Index i -> fprintf ppf "i%d" i
+    | `Out i -> fprintf ppf "out[%d]" i
+  in
+  let pp_plan ppf (t, sz) = fprintf ppf "float %a[%d];" ident t sz in
+  let pp_offset ppf (var, stride) = fprintf ppf "%a*%d" ident var stride in
+  let pp_plus ppf () = fprintf ppf " + " in
+  let pp_view vars ppf (view : view) =
+    match view.strides with
+    | [] -> fprintf ppf "%a" ident view.base
+    | strides ->
+        fprintf ppf "%a[%a]" ident view.base
+          (pp_print_list ~pp_sep:pp_plus pp_offset)
+          (List.combine vars strides)
+  in
+  let rec pp_expr vars ppf expr =
+    match expr with
+    | Load t -> fprintf ppf "%a" (pp_view vars) t
+    | Const f -> fprintf ppf "%h" f
+    | Add (m, n) -> fprintf ppf "(%a + %a)" (pp_expr vars) m (pp_expr vars) n
+    | Mul (m, n) -> fprintf ppf "(%a * %a)" (pp_expr vars) m (pp_expr vars) n
+    | Relu m ->
+        fprintf ppf "(%a > 0 ? %a : 0)" (pp_expr vars) m (pp_expr vars) m
+    | Positive m -> fprintf ppf "(%a > 0 ? 1 : 0)" (pp_expr vars) m
+  in
+  let pp_mode ppf mode =
+    match mode with Store -> fprintf ppf "=" | Accumulate -> fprintf ppf "+="
+  in
+  let pp_loop ppf (axes, dst, mode, expr) =
+    let vars = List.init (List.length axes) (fun i -> `Index i) in
+    let rec go ppf (i, axes) =
+      match axes with
+      | [] ->
+          fprintf ppf "%a %a %a;" (pp_view vars) dst pp_mode mode (pp_expr vars)
+            expr
+      | s :: rest ->
+          let idx = `Index i in
+          fprintf ppf "@[<v 2>for (int %a = 0; %a < %d; ++%a)@,%a@]" ident idx
+            ident idx s ident idx go
+            (i + 1, rest)
+    in
+    go ppf (0, axes)
+  in
+  let pp_kernel ppf { dst; dst_shape = _; iter_axes; expr; mode } =
+    fprintf ppf "@[%a@]" pp_loop (iter_axes, dst, mode, expr)
+  in
+  let pp_output ppf (i, shape, view) =
+    fprintf ppf "@[%a@]" pp_loop (shape, `Out i, Store, Load view)
+  in
+  fprintf ppf
+    "@[<v 2>void run(const float *const *in, float *const *out) {@,\
+     %a@,\
+     %a@,\
+     %a@]@,\
+     }"
+    (pp_print_list ~pp_sep:pp_print_cut pp_plan)
+    plan
+    (pp_print_list ~pp_sep:pp_print_cut pp_kernel)
+    kernels
+    (pp_print_list ~pp_sep:pp_print_cut pp_output)
+    (List.mapi (fun i (shape, view) -> (i, shape, view)) outputs);
+  pp_print_flush ppf ();
+  Buffer.contents buf
 
 let fuse (_ : program) : program = failwith "3F: fuse"
 
