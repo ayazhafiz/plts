@@ -59,7 +59,7 @@ let view (c : checked) (e : expr) : view =
         let { base; strides } = go src in
         let small = c.shape src.id in
         { base; strides = broadcast_strides ~small ~strides ~large:dst }
-    | Sum_to (_, _) -> failwith "todo Sum_to"
+    | Sum_to _ -> { base = id; strides = strides (c.shape id) }
   in
   go e
 
