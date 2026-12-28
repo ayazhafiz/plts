@@ -54,13 +54,21 @@ def report(output):
         case = re.match(r"│\s*\[FAIL\]\s+(\S+)\s+(\d+)", text)
         if case:
             print("\nRerun:", highlight(36, f"{sys.argv[0]} test {case[1]} {case[2]}"))
-        elif text.startswith(('File "', 'Called from ', 'Raised at ', 'Re-raised at ')):
-            frame = re.search(r'"(mlc/[^"]+)", lines? (\d+)', text)
+        elif text.startswith(('File "', 'Called from ', 'Raised at ', 'Re-raised at ',
+                              'Raised by primitive operation at ')):
+            frame = re.search(r'"(mlc/[^"]+)", lines? (\d+)(?:-\d+)?(?:, characters? (\d+))?', text)
             if frame:
-                print("  at", highlight(36, f"{frame[1]}:{frame[2]}"))
+                name = re.search(r'(?:from|at) (.+?) in file ', text)
+                location = f"{frame[1]}:{frame[2]}"
+                if frame[3] is not None:
+                    # OCaml counts characters from zero; editor columns start at one.
+                    location += f":{int(frame[3]) + 1}"
+                if name:
+                    location += "  " + name[1].removeprefix("Dune__exe__")
+                print("  at", highlight(36, location))
         elif text.startswith(("[OK]", "Expected:", "Test Successful")):
             print(highlight(32, line))
-        elif text.startswith(("[FAIL]", "FAIL ", "Received:", "[failure]", "[exception]")) or re.match(r"\d+ failures?!", text):
+        elif text.startswith(("[FAIL]", "FAIL ", "Received:", "[failure]", "[exception]", "[invalid]")) or re.match(r"\d+ failures?!", text):
             print(highlight(31, line))
         else:
             print(line)
