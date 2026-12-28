@@ -127,7 +127,7 @@ let lower (g : checked) : program =
         in
         let b =
           match b.strides with
-          | [ b0; b1 ] -> { a with strides = [ 0; b1; b0 ] }
+          | [ b0; b1 ] -> { b with strides = [ 0; b1; b0 ] }
           | _ -> assert false
         in
         let expr = Mul (Load a, Load b) in
