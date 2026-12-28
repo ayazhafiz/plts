@@ -2,9 +2,17 @@
 
 type tag = [ `Node of int | `Slot of int ] [@@deriving show]
 
-type 'a op = Slot of int | Const of float | Add of 'a * 'a | Mul of 'a * 'a
-  | Matmul of 'a * 'a | Transpose of 'a | Relu of 'a | Positive of 'a
-  | Expand of 'a * int list | Sum_to of 'a * int list
+type 'a op =
+  | Slot of int
+  | Const of float
+  | Add of 'a * 'a
+  | Mul of 'a * 'a
+  | Matmul of 'a * 'a
+  | Transpose of 'a
+  | Relu of 'a
+  | Positive of 'a
+  | Expand of 'a * int list
+  | Sum_to of 'a * int list
 [@@deriving show { with_path = false }, map]
 
 type expr = { id : tag; op : expr op } [@@deriving show { with_path = false }]
@@ -61,7 +69,8 @@ let reverse_topo roots =
     if not (Hashtbl.mem visited e.id) then (
       (match e.op with
       | Slot _ | Const _ -> ()
-      | Transpose a | Relu a | Positive a | Expand (a, _) | Sum_to (a, _) -> walk a
+      | Transpose a | Relu a | Positive a | Expand (a, _) | Sum_to (a, _) ->
+          walk a
       | Add (a, b) | Mul (a, b) | Matmul (a, b) ->
           walk a;
           walk b);
@@ -78,15 +87,16 @@ let reverse ~zero ~pullback (l : expr) ~(wrt : expr list) : expr list =
   let rev = reverse_topo [ l ] in
   let grads = Hashtbl.create 10 in
   let one = const 1. in
-  let get_grad id = match Hashtbl.find_opt grads id with
-    | Some g -> g | None -> zero id in
+  let get_grad id =
+    match Hashtbl.find_opt grads id with Some g -> g | None -> zero id
+  in
   let add_grad id e = Hashtbl.replace grads id (add (get_grad id) e) in
   add_grad l.id one;
 
   let rec go = function
     | [] -> ()
     | e :: rest ->
-        let dl_de = Hashtbl.find grads e.id in
+        let dl_de = get_grad e.id in
         (match e.op with
         | Slot _ ->
             (*dl/dx = dl/de * de/dx; de/dx = 1; nothing to propagate*)
@@ -111,8 +121,10 @@ let reverse ~zero ~pullback (l : expr) ~(wrt : expr list) : expr list =
 
 let gradient l ~wrt =
   let zero = const 0. in
-  reverse ~zero:(fun _ -> zero)
-    ~pullback:(fun ~add_grad:_ _ _ -> invalid_arg "use Tensor.gradient") l ~wrt
+  reverse
+    ~zero:(fun _ -> zero)
+    ~pullback:(fun ~add_grad:_ _ _ -> invalid_arg "use Tensor.gradient")
+    l ~wrt
 
 let simplify roots =
   let fold_literals op f m n =
@@ -204,10 +216,7 @@ let emit_c (roots : expr list) : string =
   let pp_expr ppf e = fprintf ppf "float %a = %a;" ident e.id op e.op in
   let pp_out ppf (i, e) = fprintf ppf "out[%d][0] = %a;" i ident e.id in
   fprintf ppf
-    "@[<v 2>void run(const float *const *in, float *const *out) {@,\
-     %a@,\
-     %a@]@,\
-     }"
+    "@[<v 2>void run(const float *const *in, float *const *out) {@,%a@,%a@]@,}"
     (pp_print_list ~pp_sep:pp_print_cut pp_expr)
     topo
     (pp_print_list ~pp_sep:pp_print_cut pp_out)
