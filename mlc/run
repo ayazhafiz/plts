@@ -2,6 +2,7 @@
 """Run ML compiler labs and inspect inline golden snapshots."""
 
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -34,6 +35,11 @@ for name, help_text in [("snapshots", "diff snapshots"), ("show", "print generat
     cmd = commands.add_parser(name, help=help_text)
     cmd.add_argument("files", nargs="*", type=Path, help=".mlc files (default: all under mlc/test)")
 args = parser.parse_args()
+color = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def highlight(code, text):
+    return f"\033[1;{code}m{text}\033[0m" if color else text
 
 
 def report(output):
@@ -47,11 +53,15 @@ def report(output):
             continue
         case = re.match(r"│\s*\[FAIL\]\s+(\S+)\s+(\d+)", text)
         if case:
-            print(f"\nRerun: {sys.argv[0]} test {case[1]} {case[2]}")
+            print("\nRerun:", highlight(36, f"{sys.argv[0]} test {case[1]} {case[2]}"))
         elif text.startswith(('File "', 'Called from ', 'Raised at ', 'Re-raised at ')):
             frame = re.search(r'"(mlc/[^"]+)", lines? (\d+)', text)
             if frame:
-                print(f"  at {frame[1]}:{frame[2]}")
+                print("  at", highlight(36, f"{frame[1]}:{frame[2]}"))
+        elif text.startswith(("[OK]", "Expected:", "Test Successful")):
+            print(highlight(32, line))
+        elif text.startswith(("[FAIL]", "FAIL ", "Received:", "[failure]", "[exception]")) or re.match(r"\d+ failures?!", text):
+            print(highlight(31, line))
         else:
             print(line)
     sys.stdout.flush()
@@ -64,6 +74,8 @@ def run(exe, *argv):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         report(result.stdout)
         return result.returncode
+    if exe == "check":
+        command.append("--color=always" if color else "--color=never")
     return subprocess.run(command, cwd=root).returncode
 
 
@@ -87,5 +99,5 @@ mode = {"update": ["-i"], "show": []}.get(args.command, ["--check"])
 result = run("golden", *mode, *(path.absolute() for path in files))
 if not result and args.command != "show":
     action = "refreshed" if args.command == "update" else "checked"
-    print(f"Snapshots {action}: {len(files)}")
+    print(highlight(32, f"Snapshots {action}: {len(files)}"))
 raise SystemExit(result or status)
