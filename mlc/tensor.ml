@@ -29,7 +29,7 @@ let offset (shape : shape) (coords : int list) : int =
   List.fold_left2 (fun a s o -> a + (s * o)) 0 stride coords
 
 (* 2B: operands have already been checked. Add Expand and Sum_to in 2D. *)
-let infer (inputs : shape array) (e : shape op) : shape =
+let infer_op (inputs : shape array) (e : shape op) : shape =
   let error reason =
     invalid_arg (Format.asprintf "%a: %s" (pp_op pp_shape) e reason)
   in
@@ -74,11 +74,11 @@ let annotate roots apply =
   lookup
 
 let check inputs roots =
-  let shape = annotate roots (fun _ -> infer inputs) in
+  let shape = annotate roots (fun _ -> infer_op inputs) in
   { roots; shape }
 
 (* 2C–D: return the flat output of one node. Read input buffers only. *)
-let execute (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
+let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
     buffer =
   match op with
   | Slot i -> bindings.(i)
@@ -117,7 +117,7 @@ let eval bindings { roots; shape } =
   let value =
     annotate roots (fun id args ->
         let dst = shape id in
-        (dst, execute bindings dst args))
+        (dst, eval_op bindings dst args))
   in
   List.map (fun e -> snd (value e.id)) roots
 

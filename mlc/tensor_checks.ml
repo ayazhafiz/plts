@@ -132,8 +132,7 @@ let forward =
           [ v; v; [| 6.; 0. |]; [| 1.; 0. |]; v ];
         let z = [| 0.; 0. |] in
         binding "second run (x is all zeros)" (Array.make 6 0.)
-          [ z; z; z; z; z ];
-        invalid "eval x:[2; 3] with one element" (fun () -> run [| 0. |]));
+          [ z; z; z; z; z ]);
     test "transpose actually moves data" (fun () ->
         let x = input 0 in
         let t = transpose x in
@@ -149,6 +148,16 @@ let forward =
             [| 2. |];
           ]
           (eval [| [| 1.; 2.; 3.; 4.; 5.; 6. |] |] g));
+    test "return x directly: validate each binding" (fun () ->
+        let g = check [| [ 2; 3 ] |] [ input 0 ] in
+        let x = [| 1.; 2.; 3.; 4.; 5.; 6. |] in
+        buffers "six elements" [ "x" ] [ x ] (eval [| x |] g);
+        invalid "missing slot 0" (fun () -> eval [||] g);
+        List.iter
+          (fun n ->
+            invalid (Printf.sprintf "slot 0: [2; 3] needs 6 elements, got %d" n)
+              (fun () -> eval [| Array.make n 0. |] g))
+          [ 1; 7 ]);
   ]
 
 let movement =
