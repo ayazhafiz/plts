@@ -2,6 +2,7 @@
 """Run ML compiler labs and inspect inline golden snapshots."""
 
 import argparse
+import linecache
 import os
 from pathlib import Path
 import re
@@ -46,6 +47,7 @@ def report(output):
     # Never filter Dune diagnostics, even if the test executable didn't start.
     build, _, tests = output.partition("Testing `mlc'.")
     print(build, end="")
+    excerpts = 0
     for line in tests.splitlines():
         text = line.strip()
         if not text or text.startswith(("[SKIP]", "ASSERT ", "This run has ID",
@@ -53,10 +55,11 @@ def report(output):
             continue
         case = re.match(r"│\s*\[FAIL\]\s+(\S+)\s+(\d+)", text)
         if case:
+            excerpts = 2
             print("\nRerun:", highlight(36, f"{sys.argv[0]} test {case[1]} {case[2]}"))
         elif text.startswith(('File "', 'Called from ', 'Raised at ', 'Re-raised at ',
                               'Raised by primitive operation at ')):
-            frame = re.search(r'"(mlc/[^"]+)", lines? (\d+)(?:-\d+)?(?:, characters? (\d+))?', text)
+            frame = re.search(r'"(mlc/[^"]+)", lines? (\d+)(?:-\d+)?(?:, characters? (\d+)(?:-(\d+))?)?', text)
             if frame:
                 name = re.search(r'(?:from|at) (.+?) in file ', text)
                 location = f"{frame[1]}:{frame[2]}"
@@ -66,6 +69,18 @@ def report(output):
                 if name:
                     location += "  " + name[1].removeprefix("Dune__exe__")
                 print("  at", highlight(36, location))
+                path = (root / frame[1]).resolve()
+                if excerpts and path.is_relative_to(root / "mlc") and path.suffix == ".ml":
+                    source = linecache.getline(str(path), int(frame[2])).rstrip()
+                    if source:
+                        excerpts -= 1
+                        print("    |", source.lstrip())
+                        if frame[3] is not None:
+                            start = int(frame[3])
+                            end = int(frame[4]) if frame[4] and '", line ' in text else start + 1
+                            indent = len(source) - len(source.lstrip())
+                            marker = " " * (start - indent) + "^" * max(1, end - start)
+                            print("    |", highlight(33, marker))
         elif text.startswith(("[OK]", "Expected:", "Test Successful")):
             print(highlight(32, line))
         elif text.startswith(("[FAIL]", "FAIL ", "Received:", "[failure]", "[exception]", "[invalid]")) or re.match(r"\d+ failures?!", text):
