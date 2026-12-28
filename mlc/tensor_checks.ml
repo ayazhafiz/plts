@@ -209,7 +209,7 @@ let movement =
             [| 2.; 2. |];
           ]
           actual);
-    test "equal element counts do not imply expansion" (fun () ->
+    test "shape rules for Expand and Sum_to" (fun () ->
         let x = input 0 in
         List.iter
           (reject [| [ 2; 3 ] |])
@@ -218,7 +218,34 @@ let movement =
             sum_to x [ 3; 2 ];
             sum_to x [ 2 ];
             expand x [ 2; 3; 1 ];
-          ]);
+          ];
+        reject [| [ 2 ] |] (expand x [ 2; 3 ]);
+        reject [| [ 1; 3 ] |] (expand x [ 3 ]);
+        reject [| [ 3 ] |] (sum_to x [ 1; 3 ]);
+        let expect name op src dst =
+          let root = op x dst in
+          let label = Printf.sprintf "%s %s -> %s" name (show_shape src) (show_shape dst) in
+          match (check [| src |] [ root ]).shape root.id with
+          | actual when actual = dst -> None
+          | actual -> Some (label ^ ": inferred " ^ show_shape actual)
+          | exception Invalid_argument reason -> Some (label ^ ": " ^ reason)
+        in
+        let failures =
+          List.concat_map
+            (fun (small, large) ->
+              [ expect "Expand" expand small large; expect "Sum_to" sum_to large small ])
+            [
+              ([ 2; 3 ], [ 2; 3 ]);
+              ([ 1; 3 ], [ 2; 3 ]);
+              ([ 3 ], [ 2; 3 ]);
+              ([ 2; 1 ], [ 2; 2; 3 ]);
+              ([], [ 2; 3 ]);
+            ]
+          |> List.filter_map Fun.id
+        in
+        List.iter prerr_endline failures;
+        if failures <> [] then
+          Alcotest.failf "%d valid shape checks failed" (List.length failures));
     test "leading axis and interior singleton" (fun () ->
         let x = expand (input 0) [ 2; 2; 3 ] in
         buffers "round trip scales by six" [ "sum_to [2; 1]" ]
