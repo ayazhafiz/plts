@@ -92,6 +92,13 @@ let check inputs roots =
   { roots; shape }
 
 (* 2C–D: return the flat output of one node. Read input buffers only. *)
+
+(** returns a function mapping destination coordinates, e.g. (i, j, k) to source
+    coordinates, e.g. (j, 0) *)
+let project src =
+  let src = List.rev src in
+  fun dst_coords -> List.map2 min src dst_coords
+
 let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
     buffer =
   match op with
@@ -126,7 +133,16 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
   | Transpose _ -> invalid_arg "Transpose is 2D"
   | Relu (_, a) -> Array.map (fun n -> if n < 0. then 0. else n) a
   | Positive (_, a) -> Array.map (fun n -> if n <= 0. then 0. else 1.) a
-  | Expand _ -> failwith "todo expand"
+  | Expand ((src_shape, src_buf), ([ m; n ] as dst_shape)) ->
+      let r = Array.make (numel dst_shape) 0. in
+      let proj = project src_shape in
+      for i = 0 to m - 1 do
+        for j = 0 to n - 1 do
+          r.(offset dst [ i; j ]) <- src_buf.(offset src_shape (proj [ i; j ]))
+        done
+      done;
+      r
+  | Expand _ -> invalid_arg "Expand is 2D"
   | Sum_to _ -> failwith "todo sum_to"
 
 let eval bindings { roots; shape } =
