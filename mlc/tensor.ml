@@ -97,7 +97,7 @@ let check inputs roots =
     coordinates, e.g. (j, 0) *)
 let project src =
   let src = List.rev src in
-  fun dst_coords -> List.map2 min src (List.rev dst_coords)
+  fun dst_coords -> List.map2 min src (List.rev dst_coords) |> List.rev
 
 let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
     buffer =
