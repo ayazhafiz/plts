@@ -28,6 +28,15 @@ let offset (shape : shape) (coords : int list) : int =
   let stride = strides shape in
   List.fold_left2 (fun a s o -> a + (s * o)) 0 stride coords
 
+let can_expand src dst =
+  let rec walk = function
+    | [], _ -> true
+    | _, [] -> false
+    | 1 :: src', _ :: dst' -> walk (src', dst')
+    | s :: src', d :: dst' -> s = d && walk (src', dst')
+  in
+  walk (List.rev src, List.rev dst)
+
 (* 2B: operands have already been checked. Add Expand and Sum_to in 2D. *)
 let infer_op (inputs : shape array) (e : shape op) : shape =
   let error reason =
@@ -55,14 +64,10 @@ let infer_op (inputs : shape array) (e : shape op) : shape =
     | Transpose _ -> error "expected a rank-2 matrix"
     | Relu m | Positive m -> m
     | Expand (src, dst) ->
-        if List.length dst < List.length src then
-          error "cannot expand to lower dim";
-        List.iter2 (fun s d -> if s > 1 && d <> s then error "invalid") src dst;
+        if not (can_expand src dst) then invalid_arg "cannot expand";
         dst
     | Sum_to (src, dst) ->
-        if List.length dst < List.length src then
-          error "cannot expand to lower dim";
-        List.iter2 (fun s d -> if d > 1 && d <> s then error "invalid") src dst;
+        if not (can_expand dst src) then invalid_arg "cannot expand";
         dst
   in
   (try ignore (numel dst)
