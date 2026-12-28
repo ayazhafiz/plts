@@ -317,7 +317,7 @@ let ad =
           (eval [| [| -1.; 0.; 3. |] |] (check env gs)));
   ]
 
-let xor fixture =
+let xor lab emit fixture =
   test "two optimized updates against 0F" (fun () ->
       let x, y, initial, lr = fixture () in
       let flat a = Array.concat (Array.to_list a) in
@@ -327,7 +327,7 @@ let xor fixture =
       let raw = xor_step ~lr in
       let simple = simplify raw in
       let roots = cse simple in
-      observe "2F  nodes: raw=%d simplify=%d cse=%d\n" (size raw) (size simple)
+      observe "%s  nodes: raw=%d simplify=%d cse=%d\n" lab (size raw) (size simple)
         (size roots);
       let names = [ "loss"; "dw"; "db"; "dv"; "dc"; "w'"; "b'"; "v'"; "c'" ] in
       List.iter
@@ -344,7 +344,7 @@ let xor fixture =
         let inputs = Array.of_list (flat x :: flat y :: bindings) in
         let actual = eval inputs g in
         (match actual with
-        | [| loss |] :: _ -> observe "2F  step %d loss=%.9g\n" i loss
+        | [| loss |] :: _ -> observe "%s  step %d loss=%.9g\n" lab i loss
         | _ -> ());
         buffers (Printf.sprintf "step %d" i) names expected actual;
         (next, List.filteri (fun i _ -> i >= 5) actual, (inputs, expected))
@@ -353,7 +353,7 @@ let xor fixture =
       let _, _, second = step 2 next bindings in
       let inputs, expected = List.split [ first; second ] in
       let sizes = List.map numel ([] :: params @ params) in
-      let compiled = C_runner.run_buffers (Tensor_c.emit g) sizes inputs in
+      let compiled = C_runner.run_buffers (emit g) sizes inputs in
       let compare = outputs Alcotest.(check (array (float 2e-5))) in
       outputs (fun label -> compare label names) "C99" [ "step 1"; "step 2" ]
         expected compiled)
@@ -365,5 +365,5 @@ let cases fixture =
     ("2C", forward);
     ("2D", movement);
     ("2E", ad);
-    ("2F", [ xor fixture ]);
+    ("2F", [ xor "2F" Tensor_c.emit fixture ]);
   ]

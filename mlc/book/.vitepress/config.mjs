@@ -12,6 +12,7 @@ export default defineConfig({
         { text: '0 · Training by hand', link: '/0' },
         { text: '1 · Compiling gradients', link: '/1' },
         { text: '2 · Tensor programs', link: '/2' },
+        { text: '3 · Loops and storage', link: '/3' },
         { text: 'Office hours & review', link: '/review' }
       ] }
     ]
