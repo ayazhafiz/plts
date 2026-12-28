@@ -215,4 +215,25 @@ let gradient (inputs : shape array) (loss : expr) ~(wrt : expr list) : expr list
   Scalar.reverse ~zero ~pullback loss ~wrt
 
 (* 2F: slots X,Y,W,b,V,c. Return L, four gradients, four updated parameters. *)
-let xor_step ~lr:(_ : float) : expr list = failwith "2F: build one XOR step"
+let xor_step ~(lr : float) : expr list =
+  let x = input 0 and y = input 1 in
+  let w = input 2 and b = input 3 in
+  let v = input 4 and c = input 5 in
+  let shapes =
+    [| [ 4; 2 ]; [ 4; 1 ]; [ 2; 8 ]; [ 1; 8 ]; [ 8; 1 ]; [ 1; 1 ] |]
+  in
+  let h = relu @@ add (mul x w) b in
+  let p = add (mul h v) c in
+  let y_shape = shapes.(1) in
+  let error = add p (mul y (expand (const (-1.)) y_shape)) in
+  let error_sum = mul (transpose error) error in
+  let loss = mul (expand (const (-0.5)) y_shape) error_sum in
+  let grads = gradient shapes loss ~wrt:[ w; b; v; c ] in
+  let dw = List.nth grads 2 and db = List.nth grads 3 in
+  let dv = List.nth grads 4 and dc = List.nth grads 5 in
+  let lr = const lr in
+  let w' = sub w (mul dw (expand lr shapes.(2))) in
+  let b' = sub b (mul db (expand lr shapes.(3))) in
+  let v' = sub v (mul dv (expand lr shapes.(4))) in
+  let c' = sub c (mul dc (expand lr shapes.(5))) in
+  [ loss; dw; db; w'; b'; v'; c' ]
