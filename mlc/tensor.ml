@@ -109,7 +109,7 @@ let execute (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
       r
   | Transpose _ -> invalid_arg "Transpose is 2D"
   | Relu (_, a) -> Array.map (fun n -> if n < 0. then 0. else n) a
-  | Positive (_, a) -> Array.map (fun n -> if n < 0. then 0. else 1.) a
+  | Positive (_, a) -> Array.map (fun n -> if n <= 0. then 0. else 1.) a
   | Expand _ -> failwith "todo expand"
   | Sum_to _ -> failwith "todo sum_to"
 
