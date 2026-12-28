@@ -102,7 +102,10 @@ let project shape =
         (* broadcasting *)
         let c' = if d = 1 then 0 else c in
         c' :: walk (shape, coords)
-    | _ :: shape, [] -> 0 :: walk (shape, [])
+    | _ :: _, [] ->
+        failwith
+          "target shape to project into cannot be larger than source \
+           coordinates"
   in
   fun coords -> walk (List.rev shape, List.rev coords) |> List.rev
 
@@ -113,7 +116,9 @@ let iter_coords (shape : shape) (f : coords -> unit) : unit =
     match shape with
     | [] -> f coords
     | d :: shape' ->
-        Seq.init d Fun.id |> Seq.iter (fun c -> go shape' (coords @ [ c ]))
+        for c = 0 to d - 1 do
+          go shape' (coords @ [ c ])
+        done
   in
   go shape []
 
