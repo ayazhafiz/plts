@@ -105,7 +105,15 @@ let lower (g : checked) : program =
     | Matmul (_, _) -> failwith "matmul: 3e"
     | Relu m -> pointwise (Relu (load m))
     | Positive m -> pointwise (Positive (load m))
-    | Sum_to (_, _) -> failwith "sum_to: 3e"
+    | Sum_to (m, _) ->
+        Some
+          {
+            dst;
+            dst_shape;
+            iter_axes = g.shape m.id;
+            expr = load m;
+            mode = Accumulate;
+          }
   in
   let kernels = List.filter_map lower_expr topo in
   let outputs = List.map (fun e -> (g.shape e.id, view g e)) g.roots in
@@ -144,7 +152,9 @@ let emit ~(plan : (tag * int) list) ({ kernels; outputs } : program) : string =
     | Const f -> sprintf "%h" f
     | Add (a, b) -> sprintf "(%s + %s)" (expr a) (expr b)
     | Mul (a, b) -> sprintf "(%s * %s)" (expr a) (expr b)
-    | Relu x -> let x = expr x in sprintf "(%s > 0 ? %s : 0)" x x
+    | Relu x ->
+        let x = expr x in
+        sprintf "(%s > 0 ? %s : 0)" x x
     | Positive x -> sprintf "(%s > 0 ? 1 : 0)" (expr x)
   in
   let buf = Buffer.create 256 in
@@ -153,8 +163,10 @@ let emit ~(plan : (tag * int) list) ({ kernels; outputs } : program) : string =
     bprintf buf (fmt ^^ "\n")
   in
   let loop axes dst mode rhs =
-    List.iteri (fun i size ->
-        line (i + 1) "for (int i%d = 0; i%d < %d; ++i%d)" i i size i) axes;
+    List.iteri
+      (fun i size ->
+        line (i + 1) "for (int i%d = 0; i%d < %d; ++i%d)" i i size i)
+      axes;
     let op = match mode with Store -> "=" | Accumulate -> "+=" in
     line (List.length axes + 1) "%s %s %s;" dst op rhs
   in
@@ -162,10 +174,14 @@ let emit ~(plan : (tag * int) list) ({ kernels; outputs } : program) : string =
   List.map (fun k -> (base k.dst.base, numel k.dst_shape)) kernels
   |> List.sort_uniq compare
   |> List.iter (fun (name, size) -> line 1 "float %s[%d];" name size);
-  List.iter (fun k -> loop k.iter_axes (view k.dst) k.mode (expr k.expr)) kernels;
-  List.iteri (fun i (shape, src) ->
+  List.iter
+    (fun k -> loop k.iter_axes (view k.dst) k.mode (expr k.expr))
+    kernels;
+  List.iteri
+    (fun i (shape, src) ->
       let dst = access (sprintf "out[%d]" i) (strides shape) in
-      loop shape dst Store (view src)) outputs;
+      loop shape dst Store (view src))
+    outputs;
   line 0 "}";
   Buffer.contents buf
 
