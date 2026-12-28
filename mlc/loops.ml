@@ -19,7 +19,7 @@ let lifetimes ~outputs:(outs : tag list) (steps : step list) : lifetime list =
       { value; first; last })
     steps
 
-type view = { base : tag; strides : int list }
+type view = { base : tag; strides : int list } [@@deriving show]
 (**
    Idea: encode the logical representation of an array instead of the physical
    to avoid having to physically materialize.
@@ -64,10 +64,65 @@ let view (c : checked) (e : expr) : view =
   go e
 
 (* 3C: replace unit with your IR. Extend lowering and emission in 3E. *)
-type program = unit [@@deriving show]
+type expr =
+  | Load of view
+  | Const of float
+  | Add of expr * expr
+  | Mul of expr * expr
+  | Relu of expr
+  | Positive of expr
+[@@deriving show]
 
-let lower (_ : checked) : program = failwith "3C: lower"
-let steps (_ : program) : step list = failwith "3C: steps"
+type write_mode = Store | Accumulate [@@deriving show]
+
+type kernel = {
+  dst : view;
+  dst_shape : shape;
+  iter_axes : int list;
+  expr : expr;
+  mode : write_mode;
+}
+[@@deriving show]
+
+type program = { kernels : kernel list; outputs : (shape * view) list }
+[@@deriving show]
+
+let lower (g : checked) : program =
+  let topo, _ = schedule g.roots in
+  let lview e = Load (view g e) in
+  let lower_expr e =
+    let dst_shape = g.shape e.id in
+    let expr, mode, iter_axes =
+      match e.op with
+      | Slot _ -> (lview e, Store, [])
+      | Const f -> (Const f, Store, [])
+      | Add (m, n) -> (Add (lview m, lview n), Store, dst_shape)
+      | Mul (m, n) -> (Mul (lview m, lview n), Store, dst_shape)
+      | Matmul (_, _) -> failwith "matmul: 3e"
+      | Transpose _ -> (lview e, Store, dst_shape)
+      | Relu m -> (Relu (lview m), Store, dst_shape)
+      | Positive m -> (Positive (lview m), Store, dst_shape)
+      | Expand (_, _) -> (lview e, Store, dst_shape)
+      | Sum_to (_, _) -> failwith "sum_to: 3e"
+    in
+    { dst = view g e; dst_shape; iter_axes; expr; mode }
+  in
+  let kernels = List.map lower_expr topo in
+  let outputs = List.map (fun e -> (g.shape e.id, view g e)) g.roots in
+  { kernels; outputs }
+
+let steps ({ kernels; _ } : program) : step list =
+  let rec get_reads (e : expr) : tag list =
+    match e with
+    | Load v -> ( match v.base with `Slot _ -> [] | `Node _ -> [ v.base ])
+    | Const _ -> []
+    | Add (m, n) | Mul (m, n) -> get_reads m @ get_reads n
+    | Relu m | Positive m -> get_reads m
+  in
+  List.map
+    (function
+      | { dst; expr; _ } -> { write = dst.base; reads = get_reads expr })
+    kernels
 
 let emit ~plan:(_ : (tag * int) list) (_ : program) : string =
   failwith "3D: emit"
