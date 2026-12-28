@@ -35,6 +35,17 @@ Omit filenames to operate on every `.mlc` under `mlc/test`, including tensor fix
 
 Choose `ir` for the graph after differentiation, `simplify` for local rewrites, `cse` for shared computations, `c` for C99, and `eval` for the three interpreter results and an actual compiled run. Directives select what to display, not which optimizations run. Inspect numerical changes before accepting a diff: OCaml uses binary64 and C uses binary32.
 
+## Inspect locals without editing the lab
+
+Copy a file and line from the failure trace. Add the names you want to see:
+
+```sh
+./mlc/run dbg 2D 0 tensor.ml:141 src_shape dst_shape i j
+./mlc/run dbg 2D 0 tensor.ml:141 src_shape dst_shape i j -n 4
+```
+
+The first command stops on the first visit. The second stops on the fourth. `ocamldebug` uses the bytecode build's inferred types, including records and variants. It can stop only at executable positions, so check the printed line. The command exits after printing; use `./mlc/run test 2D 0` to run the full case.
+
 ## Inline debugging
 
 Use `--verbose` to see stderr during a test: `dune exec mlc/check.exe -- test 1B 0 --verbose`.
@@ -46,7 +57,7 @@ let state = Ready 3 |> dbg show_state
 let ids = [1; 2] |> dbg [%show: int list]
 ```
 
-Use `dbg show_expr` for small expressions. It prints both operands recursively, even when they share a definition. For large graphs use `List.iter Debug.node nodes` to print just the immediate operand IDs in your traversal order.
+Use `dbg show_expr` for small expressions. It prints both operands recursively, even when they share a definition.
 
 ## Maintaining the reader
 

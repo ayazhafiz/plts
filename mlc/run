@@ -6,6 +6,7 @@ import linecache
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -16,6 +17,7 @@ parser = argparse.ArgumentParser(
     epilog="""Examples from the PLTS root:
   ./mlc/run check 2B                 Run 2B and check every snapshot
   ./mlc/run test 2C 0 --verbose      Run one case with debug output
+  ./mlc/run dbg 2D 0 tensor.ml:141 src_shape dst_shape i j
   ./mlc/run snapshots                Show diffs without writing
   ./mlc/run show mlc/test/step.mlc   Preview generated output
   ./mlc/run update                   Refresh all snapshots, then review git diff
@@ -26,6 +28,12 @@ Only update writes snapshots. File paths are relative to your current directory.
 )
 commands = parser.add_subparsers(dest="command", required=True)
 commands.add_parser("list", help="list labs and case numbers")
+dbg = commands.add_parser("dbg", help="print locals at a source line using ocamldebug")
+dbg.add_argument("lab")
+dbg.add_argument("case", type=int)
+dbg.add_argument("location", help="file:line, e.g. tensor.ml:141")
+dbg.add_argument("names", nargs="+", help="local variables to print")
+dbg.add_argument("-n", type=int, default=1, help="stop on the Nth visit (default: first)")
 for name, help_text in [("test", "run lab tests"), ("check", "run lab tests and check all snapshots")]:
     cmd = commands.add_parser(name, help=help_text)
     cmd.add_argument("lab", nargs="?", help="lab ID, chapter or Alcotest pattern")
@@ -104,6 +112,40 @@ def run(exe, *argv):
 
 if args.command == "list":
     raise SystemExit(run("check", "list"))
+
+if args.command == "dbg":
+    if not shutil.which("ocamldebug"):
+        parser.error("ocamldebug is missing; activate your OCaml switch with eval $(opam env)")
+    loc = re.fullmatch(r"(\w+)(?:\.ml)?:([1-9]\d*)", Path(args.location).name)
+    if not loc or args.n < 1:
+        parser.error("use file:line and a positive visit number")
+    if not all(re.fullmatch(r"[a-z_][\w']*", name) for name in args.names):
+        parser.error("give local names separated by spaces")
+    build = subprocess.run(["dune", "build", "mlc/check.bc"], cwd=root)
+    if build.returncode:
+        raise SystemExit(build.returncode)
+    target = Path("_build/default/mlc")
+    exe_objs = target / ".check.eobjs/byte"
+    module = loc[1].capitalize()
+    if (root / exe_objs / f"dune__exe__{module}.cmo").exists():
+        module = "Dune__exe__" + module
+    command = ["ocamldebug", "-no-prompt", "-no-version", "-no-time", "-no-breakpoint-message", "-I", "mlc",
+               "-I", exe_objs, "-I", target / ".scalar_lab.objs/byte", target / "check.bc",
+               "test", args.lab, str(args.case), "--color=never"]
+    script = f"break @ {module} {loc[2]}\n" + "run\n" * args.n
+    script += f"print {' '.join(args.names)}\nquit\ny\n"
+    result = subprocess.run(command, cwd=root, input=script, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    hits = result.stdout.split("Breakpoint: 1\n")
+    if len(hits) != args.n + 1:
+        print("\n".join(line for line in result.stdout.splitlines() if "[SKIP]" not in line))
+        sys.exit(f"{args.location}: expected visit {args.n}, saw {len(hits) - 1}")
+    source, _, values = hits[-1].partition("\n")
+    line, _, code = source.partition(" ")
+    print(highlight(36, f"{loc[1].lower()}.ml:{line} (visit {args.n})"))
+    print("  |", code.replace("<|b|>", "").replace("<|a|>", "").strip())
+    print(values.rstrip())
+    raise SystemExit(result.returncode or int("Unbound identifier" in values))
 
 status = 0
 if args.command in ("test", "check"):

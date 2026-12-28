@@ -21,6 +21,7 @@
 
 (executable
  (name check)
+ (modes byte exe)
  (modules check check_helpers scalar_checks tensor_checks typed_fixture line network)
  (preprocess (pps ppx_deriving.show ppx_deriving.map))
  (libraries scalar_lab snapshot alcotest))
