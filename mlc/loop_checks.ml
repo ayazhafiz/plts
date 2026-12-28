@@ -63,11 +63,14 @@ let lowering =
   let h = relu x in
   let z = add (transpose h) (expand y [3;2]) in
   let square = mul z z and c = const 2. in
+  let sum = add x y in
   [schedule_case "a returned view needs no temporary" [|[2;3]|] [transpose x] [];
    schedule_case "literal has one write and no reads" [||] [c] [{write=c.id; reads=[]}];
    schedule_case "views read their owners, repeated roots share work" [|[2;3];[2]|]
      [square;h;square] [{write=h.id; reads=[x.id]}; {write=z.id; reads=[h.id;y.id]};
-                        {write=square.id; reads=[z.id;z.id]}]]
+                        {write=square.id; reads=[z.id;z.id]}];
+   schedule_case "addition reads both inputs and writes only the sum" [|[3];[3]|]
+     [sum] [{write=sum.id; reads=[x.id;y.id]}]]
 
 let native ?fused name shapes inputs roots =
   test name (fun () ->
