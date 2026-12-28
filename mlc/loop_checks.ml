@@ -40,26 +40,44 @@ let views =
    layout "expand then transpose" [1;3] (transpose (expand x [2;3])) x [1;0];
    layout "interior broadcast" [2;1;4] (expand x [3;2;5;4]) x [0;4;0;1]]
 
-let emit g kernels plan =
-  List.iter (fun k -> Printf.printf "b%d ← %s\n" (List.assoc k.dst plan) (show_kernel k)) kernels;
-  let code = Loop_c.emit g kernels plan in
+let inspect program plan =
+  print_endline (show_program program);
+  let code = emit ~plan program in
   print_endline code;
   code
+
+let lowering =
+  let schedule_case name shapes roots expected =
+    test name (fun () ->
+        let program = lower (check shapes roots) in
+        print_endline (show_program program);
+        let row s = show_tag s.write, List.map show_tag s.reads in
+        Alcotest.(check (list (pair string (list string)))) "writes and reads"
+          (List.map row expected) (List.map row (steps program)))
+  in
+  let h = relu x in
+  let z = add (transpose h) (expand y [3;2]) in
+  let square = mul z z and c = const 2. in
+  [schedule_case "a returned view needs no temporary" [|[2;3]|] [transpose x] [];
+   schedule_case "literal has one write and no reads" [||] [c] [{write=c.id; reads=[]}];
+   schedule_case "views read their owners, repeated roots share work" [|[2;3];[2]|]
+     [square;h;square] [{write=h.id; reads=[x.id]}; {write=z.id; reads=[h.id;y.id]};
+                        {write=square.id; reads=[z.id;z.id]}]]
 
 let native ?fused name shapes inputs roots =
   test name (fun () ->
       let g = check shapes roots in
       let raw = lower g in
-      let ks = match fused with
+      let program = match fused with
         | None -> raw
         | Some n ->
-            let ks = fuse ~outputs:(Loops.outputs g) raw in
-            count "surviving kernels" n (List.length ks); ks
+            let p = fuse raw in
+            count "surviving kernels" n (List.length (steps p)); p
       in
-      observe "%s: %d → %d kernels\n" name (List.length raw) (List.length ks);
-      let plan = List.mapi (fun i k -> k.dst,i) ks in
+      let plan = List.mapi (fun i s -> s.write,i) (steps program) in
+      observe "%s: %d → %d kernels\n" name (List.length (steps raw)) (List.length plan);
       let sizes = List.map (fun e -> numel (g.shape e.id)) roots in
-      let code = emit g ks plan in
+      let code = inspect program plan in
       let actual = C_runner.run_buffers code sizes [inputs] |> List.hd in
       buffers name (List.mapi (fun i _ -> Printf.sprintf "root %d" i) roots)
         (eval inputs g) actual)
@@ -80,10 +98,11 @@ let fusion =
    native ~fused:2 "view output pins its base" matrix data [transpose h;mul h x];
    native ~fused:2 "square transpose changes the address" [|[2;2]|] [|[|1.;2.;3.;4.|]|]
      [add (transpose h) x];
-   native ~fused:1 "nonadjacent producer" matrix data [add h (positive x)]]
+   native ~fused:1 "nonadjacent producer" matrix data [add h (positive x)];
+   native ~fused:3 "keep both sides of a reduction" matrix data [relu (sum_to h [3])]]
 
 let reductions =
-  [native ~fused:3 "keep both sides of a reduction" matrix data [relu (sum_to (relu x) [3])];
+  [native "finish each sum before ReLU" matrix data [relu (sum_to x [3])];
    native "interior reduction and scalar total" [|[2;2;3]|] [|Array.init 12 float_of_int|]
      [sum_to x [2;1];sum_to x []];
    native "rectangular product through two transposes" [|[3;2];[4;3]|]
@@ -91,17 +110,18 @@ let reductions =
    native "sum of broadcast view" matrix data [sum_to (expand (transpose x) [4;3;2]) [3;1]]]
 
 let planned g =
-  let outputs = Loops.outputs g in
+  let outputs = List.map (fun e -> (view g e).base) g.roots in
   let raw = lower g in
-  let ks = fuse ~outputs raw in
-  let ranges = lifetimes ~outputs (steps ks) in
+  let optimized = fuse raw in
+  let schedule = steps optimized in
+  let ranges = lifetimes ~outputs schedule in
   let size id = numel (g.shape id) in
   let plan = allocate ~size ranges in
   let unique = List.sort_uniq Int.compare (List.map snd plan) in
-  observe "3F  %d → %d kernels, %d buffers\n" (List.length raw) (List.length ks) (List.length unique);
-  yes "XOR eliminates at least one store" (List.length ks < List.length raw);
-  yes "XOR reuses at least one buffer" (List.length unique < List.length ks);
-  emit g ks plan
+  observe "3G  %d → %d kernels, %d buffers\n" (List.length (steps raw)) (List.length schedule) (List.length unique);
+  yes "XOR eliminates at least one store" (List.length schedule < List.length (steps raw));
+  yes "XOR reuses at least one buffer" (List.length unique < List.length schedule);
+  inspect optimized plan
 
 let reuse = test "touching endpoints, different sizes and a reusable hole" (fun () ->
     let a = `Node 0 and b = `Node 1 and c = `Node 2 and d = `Node 3 in
@@ -115,5 +135,5 @@ let reuse = test "touching endpoints, different sizes and a reusable hole" (fun 
     count "reuse expired 4-float buffer" (buf a) (buf d))
 
 let cases fixture =
-  ["3A",live; "3B",views; "3C",point; "3D",fusion; "3E",reductions;
-   "3F",[reuse;xor "3F" planned fixture]]
+  ["3A",live; "3B",views; "3C",lowering; "3D",point; "3E",reductions;
+   "3F",fusion; "3G",[reuse;xor "3G" planned fixture]]

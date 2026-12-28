@@ -61,6 +61,15 @@ let render source =
   let simple = check (simplify raw.roots) in
   let shared = check (cse simple.roots) in
   let code = lazy (if tensor then Tensor_c.emit shared else emit_c shared.roots) in
+  let loops = lazy (Loops.lower shared) in
+  let schedule_text () =
+    let _, ident = schedule shared.roots in
+    let name = Format.asprintf "%a" ident in
+    let row Loops.{write; reads} =
+      name write ^ " <- " ^ String.concat ", " (List.map name reads)
+    in
+    String.concat "\n" (List.map row (Loops.steps (Lazy.force loops)))
+  in
   let evaluate () =
     let env = Source.buffers inputs in
     let run graph =
@@ -94,6 +103,11 @@ let render source =
       | "# +shapes -print" -> ir ~shape:raw.shape inputs outputs raw.roots
       | "# +simplify -print" -> stage simple
       | "# +cse -print" -> stage shared
+      | "# +schedule -print" -> schedule_text ()
+      | "# +loop_c -print" ->
+          let p = Lazy.force loops in
+          let plan = List.mapi (fun i s -> s.Loops.write,i) (Loops.steps p) in
+          String.trim (Loops.emit ~plan p)
       | "# +c -print" -> Lazy.force code
       | "# +eval -print" -> evaluate ()
       | _ -> failwith ("unknown snapshot command: " ^ line)

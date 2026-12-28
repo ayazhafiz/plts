@@ -13,9 +13,10 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 | [3A · Lifetimes](./3.md#3a) | When can we overwrite a value? |
 | [3B · Views](./3.md#3b) | Which arrays can we avoid copying? |
 | [3C · Loop IR](./3.md#3c) | What does one iteration compute? |
-| [3D · Fusion](./3.md#3d) | Which loops can run together? |
+| [3D · C generation](./3.md#3d) | How does your IR become executable code? |
 | [3E · Reductions](./3.md#3e) | When is a partial result ready? |
-| [3F · Allocation](./3.md#3f) | Which XOR temporaries can share storage? |
+| [3F · Fusion](./3.md#3f) | Which loops can run together? |
+| [3G · Allocation](./3.md#3g) | Which XOR temporaries can share storage? |
 
 ## Chapter 2 · Tensor programs
 
