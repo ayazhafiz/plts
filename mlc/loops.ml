@@ -108,18 +108,11 @@ let lower (g : checked) : program =
     | Sum_to (m, _) ->
         let iter_axes = g.shape m.id in
         let strides =
-          broadcast_strides ~small:dst_shape ~strides:(strides dst_shape)
+          broadcast_strides ~small:dst_shape ~strides:dst.strides
             ~large:iter_axes
         in
         let dst = { dst with strides } in
-        Some
-          {
-            dst;
-            dst_shape;
-            iter_axes = g.shape m.id;
-            expr = load m;
-            mode = Accumulate;
-          }
+        Some { dst; dst_shape; iter_axes; expr = load m; mode = Accumulate }
   in
   let kernels = List.filter_map lower_expr topo in
   let outputs = List.map (fun e -> (g.shape e.id, view g e)) g.roots in
@@ -176,17 +169,20 @@ let emit ~(plan : (tag * int) list) ({ kernels; outputs } : program) : string =
     let op = match mode with Store -> "=" | Accumulate -> "+=" in
     line (List.length axes + 1) "%s %s %s;" dst op rhs
   in
+  let store shape name rhs =
+    loop shape (access name (strides shape)) Store rhs
+  in
   line 0 "void run(const float *const *in, float *const *out) {";
   List.map (fun k -> (base k.dst.base, numel k.dst_shape)) kernels
   |> List.sort_uniq compare
   |> List.iter (fun (name, size) -> line 1 "float %s[%d];" name size);
   List.iter
-    (fun k -> loop k.iter_axes (view k.dst) k.mode (expr k.expr))
+    (fun k ->
+      if k.mode = Accumulate then store k.dst_shape (base k.dst.base) "0";
+      loop k.iter_axes (view k.dst) k.mode (expr k.expr))
     kernels;
   List.iteri
-    (fun i (shape, src) ->
-      let dst = access (sprintf "out[%d]" i) (strides shape) in
-      loop shape dst Store (view src))
+    (fun i (shape, src) -> store shape (sprintf "out[%d]" i) (view src))
     outputs;
   line 0 "}";
   Buffer.contents buf
