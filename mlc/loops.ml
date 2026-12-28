@@ -102,7 +102,28 @@ let lower (g : checked) : program =
     | Const f -> pointwise (Const f)
     | Add (m, n) -> pointwise (Add (load m, load n))
     | Mul (m, n) -> pointwise (Mul (load m, load n))
-    | Matmul (_, _) -> failwith "matmul: 3e"
+    | Matmul (a, b) ->
+        (*
+        a ~ [m x n], b ~ [n x o]
+        c ~ [m x o]
+        for i in 0..m
+          for j in 0..o
+            c[i*o + j] = 0
+            for k in 0..n
+              c[i*o + j] += a[i*n + k] * b[k*o + j]
+        *)
+        let m, n, o =
+          match (g.shape a.id, g.shape b.id) with
+          | [ m; n ], [ n'; o ] when n = n' -> (m, n, o)
+          | _ -> failwith "not supported"
+        in
+        let iter_axes = [ m; o; n ] in
+        let dst = { dst with strides = [ o; 1; 0 ] } in
+        let a = view g a and b = view g b in
+        let a = { a with strides = [ n; 0; 1 ] } in
+        let b = { b with strides = [ 0; 1; o ] } in
+        let expr = Add (Load a, Load b) in
+        Some { dst; dst_shape; iter_axes; expr; mode = Accumulate }
     | Relu m -> pointwise (Relu (load m))
     | Positive m -> pointwise (Positive (load m))
     | Sum_to (m, _) ->
