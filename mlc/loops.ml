@@ -5,29 +5,19 @@ type step = { write : tag; reads : tag list }
 type lifetime = { value : tag; first : int; last : int }
 
 let lifetimes ~outputs:(outs : tag list) (steps : step list) : lifetime list =
-  let lives = Hashtbl.create 10 in
-  let order = ref [] in
-  let assign_life i tag =
-    match tag with
-    | `Slot _ -> ()
-    | `Node _ -> (
-        match Hashtbl.find_opt lives tag with
-        | Some (s, _) -> Hashtbl.replace lives tag (s, i)
-        | None ->
-            Hashtbl.replace lives tag (i, i);
-            order := tag :: !order)
-  in
-  let assign_step i { write; reads } =
-    assign_life i write;
-    List.iter (assign_life i) reads
-  in
-  List.iteri assign_step steps;
-  List.iter (assign_life (List.length steps)) outs;
-  List.map
-    (fun value ->
-      let first, last = Hashtbl.find lives value in
+  let last_read = Hashtbl.create 10 in
+  let read i tag = Hashtbl.replace last_read tag i in
+
+  List.iteri (fun i step -> List.iter (read i) step.reads) steps;
+  List.iter (read (List.length steps)) outs;
+
+  List.mapi
+    (fun first { write = value; _ } ->
+      let last =
+        Hashtbl.find_opt last_read value |> Option.value ~default:first
+      in
       { value; first; last })
-    (List.rev !order)
+    steps
 
 type view = { base : tag; strides : int list }
 
