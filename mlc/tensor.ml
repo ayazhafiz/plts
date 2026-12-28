@@ -107,11 +107,16 @@ let broadcast_strides ~(small : shape) ~(strides : int list) ~(large : shape) :
      So the result is [0 x 4 x 0 x 1]
   *)
   let padding = List.length large - List.length small in
-  let head = List.init padding (fun _ -> 0) in
-  let tail =
-    List.map2 (fun dim stride -> if dim = 1 then 0 else stride) small strides
+  let padded =
+    List.init padding (fun _ -> (1, 0)) @ List.combine small strides
   in
-  head @ tail
+  List.map2
+    (fun (src, stride) dst ->
+      if src = dst then stride
+      else (
+        assert (src = 1);
+        0))
+    padded large
 
 type coords = int list
 
