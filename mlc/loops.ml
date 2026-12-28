@@ -93,49 +93,17 @@ let lower (g : checked) : program =
   let lower_expr (e : Scalar.expr) : kernel option =
     let dst = view g e in
     let dst_shape = g.shape e.id in
+    let pointwise expr =
+      Some { dst; dst_shape; iter_axes = dst_shape; expr; mode = Store }
+    in
     match e.op with
-    | Slot _ -> None
-    | Const f ->
-        Some { dst; dst_shape; iter_axes = []; expr = Const f; mode = Store }
-    | Add (m, n) ->
-        Some
-          {
-            dst;
-            dst_shape;
-            iter_axes = [];
-            expr = Add (lview m, lview n);
-            mode = Store;
-          }
-    | Mul (m, n) ->
-        Some
-          {
-            dst;
-            dst_shape;
-            iter_axes = [];
-            expr = Mul (lview m, lview n);
-            mode = Store;
-          }
+    | Slot _ | Transpose _ | Expand _ -> None
+    | Const f -> pointwise (Const f)
+    | Add (m, n) -> pointwise (Add (lview m, lview n))
+    | Mul (m, n) -> pointwise (Mul (lview m, lview n))
     | Matmul (_, _) -> failwith "matmul: 3e"
-    | Transpose _ -> None
-    | Relu m ->
-        Some
-          {
-            dst;
-            dst_shape;
-            iter_axes = [];
-            expr = Relu (lview m);
-            mode = Store;
-          }
-    | Positive m ->
-        Some
-          {
-            dst;
-            dst_shape;
-            iter_axes = [];
-            expr = Positive (lview m);
-            mode = Store;
-          }
-    | Expand (_, _) -> None
+    | Relu m -> pointwise (Relu (lview m))
+    | Positive m -> pointwise (Positive (lview m))
     | Sum_to (_, _) -> failwith "sum_to: 3e"
   in
   let kernels = List.filter_map lower_expr topo in
@@ -151,8 +119,7 @@ let steps ({ kernels; _ } : program) : step list =
     | Relu m | Positive m -> get_reads m
   in
   List.map
-    (function
-      | { dst; expr; _ } -> { write = dst.base; reads = get_reads expr })
+    (function k -> { write = k.dst.base; reads = get_reads k.expr })
     kernels
 
 let emit ~plan:(_ : (tag * int) list) (_ : program) : string =
