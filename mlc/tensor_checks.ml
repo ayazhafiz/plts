@@ -1,9 +1,10 @@
 open Scalar
 open Tensor
-open Scalar_checks
+open Check_helpers
 
 let dims = Alcotest.(check (list int))
-let buffers = Alcotest.(check (list (array (float 1e-7))))
+let buffers = outputs Alcotest.(check (array (float 1e-7)))
+let show_dims = [%show: int list]
 
 (* Alcotest captures each case's output and exits after reporting results. *)
 let observations = Buffer.create 256
@@ -13,25 +14,17 @@ let () = at_exit (fun () -> Buffer.output_buffer stderr observations)
 let values a =
   "[" ^ String.concat "," (Array.to_list (Array.map (Printf.sprintf "%.9g") a)) ^ "]"
 
-let shapes inputs roots expected =
+let shapes label names inputs roots expected =
   let graph = check inputs roots in
-  List.iter2
-    (fun e want -> dims "root shape" want (graph.shape e.id))
-    roots expected
+  outputs dims label names expected (List.map (fun e -> graph.shape e.id) roots)
 
 let reject inputs e =
   let rec pp ppf node = pp_op pp ppf node.op in
-  let context () =
+  let context =
     Format.asprintf "%a with inputs %s" pp e ([%show: int list array] inputs)
   in
-  match check inputs [ e ] with
-  | exception Invalid_argument _ -> ()
-  | exception exn ->
-      Alcotest.failf "%s: expected Invalid_argument, got %s" (context ())
-        (Printexc.to_string exn)
-  | graph ->
-      Alcotest.failf "%s: expected Invalid_argument, inferred %s" (context ())
-        ([%show: int list] (graph.shape e.id))
+  invalid context ~show:(fun graph -> "inferred " ^ show_dims (graph.shape e.id))
+    (fun () -> check inputs [ e ])
 
 let layout =
   [
@@ -50,12 +43,13 @@ let layout =
         Alcotest.(check int) "largest valid size" max_int (numel [ max_int ]);
         List.iter
           (fun s ->
-            invalid (fun () -> numel s);
-            invalid (fun () -> strides s);
-            invalid (fun () -> offset s (List.map (fun _ -> 0) s)))
+            let i = List.map (fun _ -> 0) s in
+            invalid ("numel " ^ show_dims s) (fun () -> numel s);
+            invalid ("strides " ^ show_dims s) (fun () -> strides s);
+            invalid ("offset " ^ show_dims s ^ " " ^ show_dims i) (fun () -> offset s i))
           [ [ 0 ]; [ -1; 2 ]; [ max_int; 2 ]; [ (max_int / 2) + 2; 4 ] ];
         List.iter
-          (fun i -> invalid (fun () -> offset [ 2; 3 ] i))
+          (fun i -> invalid ("offset [2; 3] " ^ show_dims i) (fun () -> offset [ 2; 3 ] i))
           [ [ 0; 3 ]; [ 1; -1 ]; [ 2; 0 ]; [ 1 ]; [ 0; 1; 0 ] ]);
   ]
 
@@ -68,7 +62,7 @@ let typing =
         let small = batch 2 and large = batch 32 in
         dims "large" [ 32; 4 ] (large.shape z.id);
         dims "small" [ 2; 4 ] (small.shape z.id);
-        shapes
+        shapes "batch 2 shape" [ "z"; "transpose (relu z)"; "positive z"; "constant" ]
           [| [ 2; 3 ]; [ 3; 4 ] |]
           roots
           [ [ 2; 4 ]; [ 4; 2 ]; [ 2; 4 ]; [] ]);
@@ -109,19 +103,20 @@ let forward =
             observe "2C  x @ w=%s relu=%s positive=%s\n" (values p) (values r)
               (values mask)
         | _ -> ());
-        buffers "negative"
+        let names = [ "x @ w"; "transpose"; "relu"; "positive"; "x @ w again" ] in
+        buffers "mixed signs" names
           [ v; v; [| 6.; 0. |]; [| 1.; 0. |]; v ]
           actual;
         let z = [| 0.; 0. |] in
-        buffers "zero" [ z; z; z; z; z ] (run (Array.make 6 0.));
-        invalid (fun () -> run [| 0. |]));
+        buffers "zero" names [ z; z; z; z; z ] (run (Array.make 6 0.));
+        invalid "eval x:[2; 3] with one element" (fun () -> run [| 0. |]));
     test "transpose actually moves data" (fun () ->
         let x = input 0 in
         let t = transpose x in
         let g =
           check [| [ 2; 3 ] |] [ t; matmul x t; add x (mul x x); const 2. ]
         in
-        buffers "row major"
+        buffers "row major" [ "transpose x"; "x @ transpose x"; "x + x*x"; "constant" ]
           [
             [| 1.; 4.; 2.; 5.; 3.; 6. |];
             [| 14.; 32.; 32.; 77. |];
@@ -148,7 +143,10 @@ let movement =
           ]
         in
         let env = [| [ 2; 3 ]; [ 1; 3 ] |] in
-        shapes env roots [ [ 2; 3 ]; [ 2; 3 ]; [ 1; 3 ]; [ 2; 1 ]; []; [ 2; 1 ] ];
+        let names =
+          [ "expand b"; "z"; "sum_to [1; 3]"; "sum_to [2; 1]"; "sum_to []"; "expand scalar" ]
+        in
+        shapes "shape" names env roots [ [ 2; 3 ]; [ 2; 3 ]; [ 1; 3 ]; [ 2; 1 ]; []; [ 2; 1 ] ];
         let actual =
           eval
             [| [| 1.; 2.; 3.; 4.; 5.; 6. |]; [| 10.; 20.; 30. |] |]
@@ -159,7 +157,7 @@ let movement =
             observe "2D  expand b=%s z=a+expand b=%s sum_to z [1,3]=%s\n"
               (values bias) (values z) (values sums)
         | _ -> ());
-        buffers "axis"
+        buffers "values" names
           [
             [| 10.; 20.; 30.; 10.; 20.; 30. |];
             [| 11.; 22.; 33.; 14.; 25.; 36. |];
@@ -181,7 +179,7 @@ let movement =
           ]);
     test "leading axis and interior singleton" (fun () ->
         let x = expand (input 0) [ 2; 2; 3 ] in
-        buffers "round trip scales by six"
+        buffers "round trip scales by six" [ "sum_to [2; 1]" ]
           [ [| 12.; 30. |] ]
           (eval [| [| 2.; 5. |] |] (check [| [ 2; 1 ] |] [ sum_to x [ 2; 1 ] ])));
   ]
@@ -193,7 +191,8 @@ let ad =
         let z = relu (add x (expand b [ 2; 2 ])) in
         let env = [| [ 2; 2 ]; [ 1; 2 ]; [ 3 ] |] in
         let gs = gradient env (sum_to (mul z z) []) ~wrt:[ b; x; input 2; b ] in
-        shapes env gs [ [ 1; 2 ]; [ 2; 2 ]; [ 3 ]; [ 1; 2 ] ];
+        let names = [ "db"; "dx"; "disconnected slot 2"; "db again" ] in
+        shapes "gradient shape" names env gs [ [ 1; 2 ]; [ 2; 2 ]; [ 3 ]; [ 1; 2 ] ];
         let db = [| 10.; 6. |] in
         let actual =
           eval
@@ -205,7 +204,7 @@ let ad =
             observe "2E  db=%s dx=%s disconnected=%s\n" (values db) (values dx)
               (values unused)
         | _ -> ());
-        buffers "grads"
+        buffers "gradient" names
           [ db; [| 4.; 0.; 6.; 6. |]; Array.make 3 0.; db ]
           actual);
     test "both sides of a contraction and transpose" (fun () ->
@@ -213,17 +212,18 @@ let ad =
         let env = [| [ 2; 3 ]; [ 1; 3 ] |] in
         let l = sum_to (matmul a (transpose b)) [] in
         let gs = gradient env l ~wrt:[ a; b ] in
-        shapes env gs [ [ 2; 3 ]; [ 1; 3 ] ];
-        buffers "grads"
+        let names = [ "da"; "db" ] in
+        shapes "gradient shape" names env gs [ [ 2; 3 ]; [ 1; 3 ] ];
+        buffers "gradient" names
           [ [| 2.; 3.; 4.; 2.; 3.; 4. |]; [| 5.; 7.; 9. |] ]
           (eval
              [| [| 1.; 2.; 3.; 4.; 5.; 6. |]; [| 2.; 3.; 4. |] |]
              (check env gs)));
     test "zero slope at zero and scalar loss only" (fun () ->
         let x = input 0 and env = [| [ 3 ] |] in
-        invalid (fun () -> gradient env x ~wrt:[ x ]);
+        invalid "gradient of non-scalar loss x:[3]" (fun () -> gradient env x ~wrt:[ x ]);
         let gs = gradient env (sum_to (relu x) []) ~wrt:[ x ] in
-        buffers "mask"
+        buffers "ReLU mask" [ "dx" ]
           [ [| 0.; 0.; 1. |] ]
           (eval [| [| -1.; 0.; 3. |] |] (check env gs)));
   ]
@@ -240,9 +240,10 @@ let xor fixture =
       let roots = cse simple in
       observe "2F  nodes: raw=%d simplify=%d cse=%d\n" (size raw) (size simple)
         (size roots);
+      let names = [ "loss"; "dw"; "db"; "dv"; "dc"; "w'"; "b'"; "v'"; "c'" ] in
       List.iter
-        (fun rs -> shapes env rs (([] :: params) @ params))
-        [ raw; simple; roots ];
+        (fun (stage, rs) -> shapes (stage ^ " shape") names env rs (([] :: params) @ params))
+        [ ("raw", raw); ("simplify", simple); ("CSE", roots) ];
       let g = check env roots in
       let step i p bindings =
         let next = Network.step ~lr p x y in
@@ -254,7 +255,7 @@ let xor fixture =
         (match actual with
         | [| loss |] :: _ -> observe "2F  step %d loss=%.9g\n" i loss
         | _ -> ());
-        buffers "loss, gradients and updates" expected actual;
+        buffers (Printf.sprintf "step %d" i) names expected actual;
         (next, List.filteri (fun i _ -> i >= 5) actual)
       in
       let next, bindings = step 1 initial (pack initial) in

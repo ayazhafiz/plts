@@ -1,5 +1,6 @@
-let near = Alcotest.check (Alcotest.float 1e-6)
-let case name f = (name, [ Alcotest.test_case name `Quick f ])
+open Check_helpers
+
+let case name f = (name, [ test name f ])
 let p = Line.{ w = 1.; b = 0. }
 let batch = [ (1., 2.); (2., 1.); (4., 6.) ]
 
@@ -69,7 +70,7 @@ let check_gradient ?alpha (m : Network.params) x y =
         let lo = at (-.eps) in
         a.(i) <- old;
         near
-          (Printf.sprintf "%s[%d]" label i)
+          (Printf.sprintf "alpha=%g, %s[%d]" (Option.value alpha ~default:0.) label i)
           ((hi -. lo) /. (2. *. eps))
           da.(i))
       a
@@ -80,7 +81,6 @@ let check_gradient ?alpha (m : Network.params) x y =
   row "c" m.c g.c
 
 let backward =
-  let test name = Alcotest.test_case name `Quick in
   let vector = Alcotest.(array (float 1e-6)) in
   let matrix = Alcotest.array vector in
   let targets = [| [| 0.; 1. |]; [| 2.; 1. |]; [| 8.; -4. |] |] in
@@ -127,7 +127,8 @@ let backward =
         let m = two_outputs () in
         List.iter (fun alpha ->
             let p = Network.predict ~alpha m inputs in
-            near "negative hidden input" (0.5 -. 3. *. alpha) p.(0).(0);
+            near (Printf.sprintf "alpha=%g, negative hidden input" alpha)
+              (0.5 -. 3. *. alpha) p.(0).(0);
             check_gradient ~alpha m inputs targets)
           [ 0.01; 1. ]);
   ]
