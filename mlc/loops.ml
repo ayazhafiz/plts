@@ -120,9 +120,17 @@ let lower (g : checked) : program =
         let iter_axes = [ m; o; n ] in
         let dst = { dst with strides = [ o; 1; 0 ] } in
         let a = view g a and b = view g b in
-        let a = { a with strides = [ n; 0; 1 ] } in
-        let b = { b with strides = [ 0; 1; o ] } in
-        let expr = Add (Load a, Load b) in
+        let a =
+          match a.strides with
+          | [ a0; a1 ] -> { a with strides = [ a0; 0; a1 ] }
+          | _ -> assert false
+        in
+        let b =
+          match b.strides with
+          | [ b0; b1 ] -> { a with strides = [ 0; b1; b0 ] }
+          | _ -> assert false
+        in
+        let expr = Mul (Load a, Load b) in
         Some { dst; dst_shape; iter_axes; expr; mode = Accumulate }
     | Relu m -> pointwise (Relu (load m))
     | Positive m -> pointwise (Positive (load m))
