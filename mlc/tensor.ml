@@ -206,7 +206,7 @@ let gradient (inputs : shape array) (loss : expr) ~(wrt : expr list) : expr list
         add_grad x.id @@ matmul dl_de (transpose y);
         add_grad y.id @@ matmul (transpose x) dl_de
     | Transpose x -> add_grad x.id @@ transpose dl_de
-    | Positive x -> add_grad x.id @@ mul dl_de (positive x)
+    | Positive _ -> () (* positive is effectively constant *)
     | Expand (x, _) -> add_grad x.id @@ sum_to dl_de (checked.shape x.id)
     | Sum_to (x, _) -> add_grad x.id @@ expand dl_de (checked.shape x.id)
     | Slot _ | Const _ | Add _ | Mul _ -> assert false
