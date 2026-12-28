@@ -23,27 +23,26 @@ let strides (shape : shape) : int list =
   snd (List.fold_left step (1, []) (List.rev shape))
 
 let offset (shape : shape) (coords : int list) : int =
-  if List.length shape != List.length coords then
-    raise (Invalid_argument "dims must match");
-  List.iter2
-    (fun d c -> if c < 0 || c >= d then raise (Invalid_argument "OOB"))
-    shape coords;
+  if List.length shape != List.length coords then invalid_arg "dims must match";
+  List.iter2 (fun d c -> if c < 0 || c >= d then invalid_arg "OOB") shape coords;
   let stride = strides shape in
   List.fold_left2 (fun a s o -> a + (s * o)) 0 stride coords
 
 (* 2B: operands have already been checked. Add Expand and Sum_to in 2D. *)
 let infer (inputs : shape array) (e : shape op) : shape =
   match e with
-  | Slot i -> inputs.(i)
+  | Slot i ->
+      let m = inputs.(i) in
+      let _ = numel m in
+      m
   | Const _ -> []
-  | Add (m, n) | Mul (m, n) ->
-      if m = n then m else raise @@ Invalid_argument "invalid"
+  | Add (m, n) | Mul (m, n) -> if m = n then m else invalid_arg "invalid"
   | Matmul ([ i; j ], [ j'; k ]) ->
-      if j <> j' then raise @@ Invalid_argument "invalid dim";
+      if j <> j' then invalid_arg "invalid dim";
       [ i; k ]
-  | Matmul _ -> raise @@ Invalid_argument "needs 2d"
+  | Matmul _ -> invalid_arg "needs 2d"
   | Transpose [ i; j ] -> [ j; i ]
-  | Transpose _ -> raise @@ Invalid_argument "needs 2d"
+  | Transpose _ -> invalid_arg "needs 2d"
   | Relu m -> m
   | Positive m -> m
   | Expand (_, _) -> failwith "todo"
