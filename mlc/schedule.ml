@@ -3,16 +3,10 @@ open Loops
 (* 5A. order[new position] = old axis. This is a mechanical rewrite; 5B
    decides whether the new traversal preserves the arithmetic. *)
 
-module IntSet = Set.Make (struct
-  type t = int
-
-  let compare = compare
-end)
-
-let get_axes_idxs axes = List.init (List.length axes) Fun.id
+let axes k = List.init (List.length k.iter_axes) Fun.id
 
 let permute (k : kernel) (order : int list) : kernel =
-  let axesi = get_axes_idxs k.iter_axes in
+  let axesi = axes k in
   if List.sort compare order <> axesi then
     invalid_arg "invalid axis permutation";
   let permute_list a = List.map (List.nth a) order in
@@ -48,9 +42,8 @@ let legal (k : kernel) (order : int list) : bool =
   match k.mode with
   | Store -> true (* overwrites always ok *)
   | Accumulate ->
-      let axesi = get_axes_idxs k.iter_axes in
       let is_accumulator i = List.nth k.dst.strides i = 0 in
-      List.filter is_accumulator axesi = List.filter is_accumulator order
+      List.filter is_accumulator (axes k) = List.filter is_accumulator order
 
 (* 5C. Return (movement in elements, reduction penalty). Return the chosen
    order outermost first. On a tie put the larger original index inside. *)

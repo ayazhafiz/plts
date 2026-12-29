@@ -148,7 +148,7 @@ let lower (g : checked) : program =
   { kernels; outputs }
 
 let steps ({ kernels; _ } : program) : step list =
-  let get_reads e = fold_expr (fun acc v -> acc @ [ v.base ]) [] e in
+  let get_reads e = fold_expr (fun acc v -> v.base :: acc) [] e |> List.rev in
   List.map
     (function k -> { write = k.dst.base; reads = get_reads k.expr })
     kernels
