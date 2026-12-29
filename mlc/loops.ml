@@ -292,24 +292,19 @@ let allocate ~(size : tag -> int) (lives : lifetime list) : (tag * int) list =
   in
   let get_or_reserve (life : lifetime) =
     let sz = size life.value in
-    if not @@ Hashtbl.mem sized_bufs sz then set_bufs sz Buffers.empty;
-    let bufs = Hashtbl.find sized_bufs sz in
-    match Buffers.min_elt_opt bufs with
-    | Some ((last_use, buf_id) as old_buf) when last_use < life.first ->
-        (* reuse *)
-        let buf = (life.last, buf_id) in
-        let bufs = Buffers.remove old_buf bufs |> Buffers.add buf in
-        set_bufs sz bufs;
-        buf
-    | _ ->
-        (* alloc a new buffer *)
-        let new_buf = (life.last, next_buf_id ()) in
-        let bufs = Buffers.add new_buf bufs in
-        set_bufs sz bufs;
-        new_buf
+    let bufs =
+      Hashtbl.find_opt sized_bufs sz |> Option.value ~default:Buffers.empty
+    in
+    let buf_id, bufs =
+      match Buffers.min_elt_opt bufs with
+      | Some ((last_use, buf_id) as old_buf) when last_use < life.first ->
+          (* reuse *)
+          (buf_id, Buffers.remove old_buf bufs)
+      | _ ->
+          (* alloc a new buffer *)
+          (next_buf_id (), bufs)
+    in
+    set_bufs sz (Buffers.add (life.last, buf_id) bufs);
+    (life.value, buf_id)
   in
-  List.map
-    (fun life ->
-      let _, buf_id = get_or_reserve life in
-      (life.value, buf_id))
-    lives
+  List.map get_or_reserve lives
