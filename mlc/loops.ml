@@ -281,5 +281,35 @@ module Buffers = Set.Make (struct
   let compare = compare
 end)
 
-let allocate ~size:(_ : tag -> int) (_ : lifetime list) : (tag * int) list =
-  failwith "3G: allocate"
+let allocate ~(size : tag -> int) (lives : lifetime list) : (tag * int) list =
+  let sized_bufs : (int, Buffers.t) Hashtbl.t = Hashtbl.create 16 in
+  let set_bufs sz bufs = Hashtbl.replace sized_bufs sz bufs in
+  let next_buf_id =
+    let id = ref (-1) in
+    fun () ->
+      incr id;
+      !id
+  in
+  let get_or_reserve (life : lifetime) =
+    let sz = size life.value in
+    if not @@ Hashtbl.mem sized_bufs sz then set_bufs sz Buffers.empty;
+    let bufs = Hashtbl.find sized_bufs sz in
+    match Buffers.min_elt_opt bufs with
+    | Some ((last_use, buf_id) as old_buf) when last_use < life.first ->
+        (* reuse *)
+        let buf = (life.last, buf_id) in
+        let bufs = Buffers.remove old_buf bufs |> Buffers.add buf in
+        set_bufs sz bufs;
+        buf
+    | _ ->
+        (* alloc a new buffer *)
+        let new_buf = (life.last, next_buf_id ()) in
+        let bufs = Buffers.add new_buf bufs in
+        set_bufs sz bufs;
+        new_buf
+  in
+  List.map
+    (fun life ->
+      let _, buf_id = get_or_reserve life in
+      (life.value, buf_id))
+    lives
