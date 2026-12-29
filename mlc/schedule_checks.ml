@@ -124,14 +124,23 @@ let cases = [
         check "product" [13,0;2,0;9,1] (costs product);
         check "nested" [4,0;4,0] (costs point);
         check "twice" [5,0;5,0] (costs {point with expr = Add (load 0 [1;2],load 0 [1;2])}));
-    test "ties, scalar and matrix product" (fun () ->
-        ints "tie retains order" [0;1] (order point);
+    test "equal costs put the larger axis inside" (fun () ->
+        ints "tie retains order" [0;1] (order point));
+    test "independent beats equal-cost reduction" (fun () ->
         let sum = { point with mode = Accumulate; dst_shape = [2];
           dst = {point.dst with strides = [1;0]}; expr = load 0 [0;1] } in
-        ints "independent beats equal-cost reduction" [1;0] (order sum);
-        ints "scalar" [] (order scalar);
+        ints "independent beats equal-cost reduction" [1;0] (order sum));
+    test "scalar has no loops" (fun () -> ints "scalar" [] (order scalar));
+    test "product emits each axis once" (fun () ->
         ints "i,k,j" [0;2;1] (order product));
-    test "cheapest eligible axis, all rank-four reduction masks" greedy ];
+    test "full sum keeps both reduction axes in order" (fun () ->
+        let sum = { scalar with mode = Accumulate; iter_axes = [2;3];
+          dst = { scalar.dst with strides = [0;0] }; expr = load 0 [3;1] } in
+        ints "row before column" [0;1] (order sum));
+    test "cheapest eligible axis, all rank-four reduction masks" greedy;
+    test "movement counts distance in either direction" (fun () ->
+        let k = { point with expr = load 0 [-3;1] } in
+        Alcotest.(check (pair int int)) "three forward, three backward" (6,0) (cost k 0)) ];
   "5D", [test "strided products and reductions in C" (fun () -> native Greedy);
           test "all six SGD outputs on two batches" (fun () -> training Greedy) ];
   "5E", [test "split a strided input and a broadcast together" (fun () ->
