@@ -113,7 +113,12 @@ let split (k : kernel) ~(axis : int) ~factor:(f : int) : kernel =
     expr = map_expr split_view k.expr;
   }
 
-let tile (_k : kernel) : kernel = failwith "5E: tile"
+let tile (k : kernel) : kernel =
+  (* tile [i; j; k] into [io; jo; k; ii; jj] with 2x4 output tile *)
+  let k = split k ~axis:0 ~factor:2 in
+  let k = split k ~axis:2 ~factor:4 in
+  (* [io ii jo jj k] -> [io jo k ii jj] *)
+  permute k [ 0; 2; 4; 1; 3 ]
 
 (* 5F. Return the C body for one tiled product, including initialization
    and final stores. base maps a view's tag to its allocated C array name. *)
