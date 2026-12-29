@@ -153,25 +153,25 @@ let steps ({ kernels; _ } : program) : step list =
     (function k -> { write = k.dst.base; reads = get_reads k.expr })
     kernels
 
-let emit ?(block = fun ~base:_ _ -> None) ~(plan : (tag * int) list)
-    ({ kernels; outputs } : program) : string =
-  let open Printf in
-  let base = function
-    | `Slot i -> sprintf "in[%d]" i
-    | `Node _ as id -> sprintf "n%d" (List.assoc id plan)
-  in
-  let access name strides =
-    let term i stride = sprintf "i%d*%d" i stride in
+module C = struct
+  open Printf
+
+  (* One loop variable or integer literal per stride. *)
+  let access ~indices name strides =
+    let term index stride = sprintf "%s*%d" index stride in
     let offset =
-      match List.mapi term strides with
+      match List.map2 term indices strides with
       | [] -> "0"
       | terms -> String.concat " + " terms
     in
     sprintf "%s[%s]" name offset
-  in
-  let view v = access (base v.base) v.strides in
-  let rec expr = function
-    | Load v -> view v
+
+  let view ~base ~indices v = access ~indices (base v.base) v.strides
+
+  let rec expr ~base ~indices e =
+    let expr = expr ~base ~indices in
+    match e with
+    | Load v -> view ~base ~indices v
     | Const f -> sprintf "%h" f
     | Add (a, b) -> sprintf "(%s + %s)" (expr a) (expr b)
     | Mul (a, b) -> sprintf "(%s * %s)" (expr a) (expr b)
@@ -179,22 +179,40 @@ let emit ?(block = fun ~base:_ _ -> None) ~(plan : (tag * int) list)
         let x = expr x in
         sprintf "(%s > 0 ? %s : 0)" x x
     | Positive x -> sprintf "(%s > 0 ? 1 : 0)" (expr x)
-  in
-  let buf = Buffer.create 256 in
-  let line depth fmt =
+
+  let line buf depth fmt =
     Buffer.add_string buf (String.make (2 * depth) ' ');
     bprintf buf (fmt ^^ "\n")
+
+  let for_loop index size =
+    sprintf "for (int %s = 0; %s < %d; ++%s)" index index size index
+end
+
+let emit ?(block = fun ~base:_ _ -> None) ~(plan : (tag * int) list)
+    ({ kernels; outputs } : program) : string =
+  let open Printf in
+  let base = function
+    | `Slot i -> sprintf "in[%d]" i
+    | `Node _ as id -> sprintf "n%d" (List.assoc id plan)
   in
-  let loop axes dst mode rhs =
-    List.iteri
-      (fun i size ->
-        line (i + 1) "for (int i%d = 0; i%d < %d; ++i%d)" i i size i)
-      axes;
+  let buf = Buffer.create 256 in
+  let line depth fmt = C.line buf depth fmt in
+  let loop axes mode body =
+    let indices =
+      List.mapi
+        (fun i size ->
+          let index = sprintf "i%d" i in
+          line (i + 1) "%s" (C.for_loop index size);
+          index)
+        axes
+    in
+    let dst, rhs = body indices in
     let op = match mode with Store -> "=" | Accumulate -> "+=" in
     line (List.length axes + 1) "%s %s %s;" dst op rhs
   in
   let store shape name rhs =
-    loop shape (access name (strides shape)) Store rhs
+    loop shape Store (fun indices ->
+        (C.access ~indices name (strides shape), rhs indices))
   in
   line 0 "void run(const float *const *in, float *const *out) {";
   List.map (fun k -> (base k.dst.base, numel k.dst_shape)) kernels
@@ -205,11 +223,13 @@ let emit ?(block = fun ~base:_ _ -> None) ~(plan : (tag * int) list)
       match block ~base k with
       | Some body -> line 1 "{\n%s\n  }" body
       | None ->
-          if k.mode = Accumulate then store k.dst_shape (base k.dst.base) "0";
-          loop k.iter_axes (view k.dst) k.mode (expr k.expr))
+          if k.mode = Accumulate then store k.dst_shape (base k.dst.base) (Fun.const "0");
+          loop k.iter_axes k.mode (fun indices ->
+              (C.view ~base ~indices k.dst, C.expr ~base ~indices k.expr)))
     kernels;
   List.iteri
-    (fun i (shape, src) -> store shape (sprintf "out[%d]" i) (view src))
+    (fun i (shape, src) ->
+      store shape (sprintf "out[%d]" i) (fun indices -> C.view ~base ~indices src))
     outputs;
   line 0 "}";
   Buffer.contents buf
