@@ -14,6 +14,10 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 | [4B · Loss](./4.md#4b) | Why two equally accurate predictions can train differently |
 | [4C · Updates](./4.md#4c) | How to tell whether the compiled network can learn one batch |
 | [4D · Baseline](./4.md#4d) | How to measure generalization and native throughput separately |
+| [4E · Read MNIST](./4.md#4e) | How do two binary files describe one dataset? |
+| [4F · Build a batch](./4.md#4f) | Which bytes become which rows of X and Y? |
+| [4G · Run an epoch](./4.md#4g) | Which weights does the next batch see? |
+| [4H · Train and validate](./4.md#4h) | Can your own loop reproduce the baseline? |
 
 ## Chapter 3 · Loops and storage
 

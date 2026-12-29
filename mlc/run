@@ -29,7 +29,9 @@ Only update writes snapshots. File paths are relative to your current directory.
 commands = parser.add_subparsers(dest="command", required=True)
 commands.add_parser("list", help="list labs and case numbers")
 digits = commands.add_parser("mnist", help="inspect digits, print C or train the Chapter 4 model")
-digits.add_argument("mode", choices=["preview", "c", "overfit", "train", "test"])
+digits.add_argument("mode", choices=["preview", "c", "overfit", "train", "test", "student"])
+runtime = commands.add_parser("runtime", help="offline MNIST training loop checks (4E–4H)")
+runtime.add_argument("lab", nargs="?", choices=["4E", "4F", "4G", "4H"])
 dbg = commands.add_parser("dbg", help="print locals at a source line using ocamldebug")
 dbg.add_argument("lab")
 dbg.add_argument("case", type=int)
@@ -111,6 +113,10 @@ def run(exe, *argv):
         command.append("--color=always" if color else "--color=never")
     return subprocess.run(command, cwd=root).returncode
 
+
+if args.command == "runtime":
+    tests = [f'training_checks.Lab{args.lab}'] if args.lab else ['training_checks']
+    sys.exit(subprocess.call([sys.executable, '-B', '-m', 'unittest', '-v', *tests], cwd=root / 'mlc'))
 
 if args.command == "mnist":
     sys.dont_write_bytecode = True

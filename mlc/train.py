@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 
-def dataset(cache, split):
+def idx_files(cache, split):
     hashes = {
         'train': ('440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609',
                   '3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c'),
@@ -20,7 +20,7 @@ def dataset(cache, split):
                  'f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6'),
     }
 
-    def read(name, digest, header):
+    def read(name, digest):
         path = cache / f'{split}-{name}-ubyte.gz'
         if path.exists():
             data = path.read_bytes()
@@ -32,10 +32,15 @@ def dataset(cache, split):
             raise SystemExit(f'MNIST checksum mismatch; remove {path} if cached and retry')
         if not path.exists():
             path.write_bytes(data)
-        return gzip.decompress(data)[header:]
+        return gzip.decompress(data)
 
     images, labels = hashes[split]
-    return read('images-idx3', images, 16), read('labels-idx1', labels, 8)
+    return read('images-idx3', images), read('labels-idx1', labels)
+
+
+def dataset(cache, split):
+    images, labels = idx_files(cache, split)
+    return images[16:], labels[8:]
 
 
 def main(root, mode):
@@ -86,6 +91,30 @@ def main(root, mode):
     spare = [floats(len(p)) for p in params]
     loss, scores = floats(1), floats(batch * classes)
     pointers = ct.POINTER(ct.c_float) * 6
+    if mode == 'student':
+        import training
+
+        params, spare = tuple(params), tuple(spare)
+
+        def step(x, y, current, dest):
+            if not ((current is params and dest is spare) or (current is spare and dest is params)):
+                raise ValueError('pass the two original parameter banks in distinct roles')
+            if len(x) != batch * pixels or len(y) != batch * classes:
+                raise ValueError('step needs one complete batch')
+            inputs = pointers((ct.c_float * len(x))(*x), (ct.c_float * len(y))(*y), *current)
+            run(inputs, pointers(loss, scores, *dest))
+            if not math.isfinite(loss[0]):
+                raise ValueError('nonfinite loss')
+            return loss[0], scores[:]
+
+        data = training.decode(*idx_files(cache, 'train'))
+        if (len(data[1]), data[2]) != (60000, pixels):
+            raise ValueError('expected 60,000 MNIST images of 784 pixels')
+        history = training.fit(data, 55000, batch, classes, params, spare, step)
+        for name, (mean, accuracy) in zip(('before', 'train', 'validation'), history, strict=True):
+            print(f'{name:15} loss={mean:.6f} accuracy={accuracy:.2%}')
+        return
+
     train = dataset(cache, 'train')
 
     def measure(name, data, starts, update):
