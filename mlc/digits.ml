@@ -36,8 +36,7 @@ let loss (m : model) (p : Scalar.expr) : Scalar.expr =
   let open Tensor in
   let errors = add p (mul y (expand (const (-1.)) [ m.batch; m.classes ])) in
   let errors_sq = mul errors errors in
-  let error_per_batch = sum_to errors_sq [ m.classes ] in
-  let error = sum_to error_per_batch [] in
+  let error = sum_to errors_sq [] in
   mul (const @@ (0.5 /. float_of_int m.batch)) error
 
 (* 4C: return the four new parameter expressions, in params order. *)
