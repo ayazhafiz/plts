@@ -6,8 +6,14 @@ let mnist = { batch = 50; pixels = 784; hidden = 32; classes = 10 }
 let lr = 0.05
 
 let shapes { batch; pixels; hidden; classes } =
-  [| [batch; pixels]; [batch; classes]; [pixels; hidden]; [1; hidden];
-     [hidden; classes]; [1; classes] |]
+  [|
+    [ batch; pixels ];
+    [ batch; classes ];
+    [ pixels; hidden ];
+    [ 1; hidden ];
+    [ hidden; classes ];
+    [ 1; classes ];
+  |]
 
 let x = Scalar.input 0
 let y = Scalar.input 1
@@ -15,9 +21,14 @@ let w = Scalar.input 2
 let b = Scalar.input 3
 let v = Scalar.input 4
 let c = Scalar.input 5
-let params = [w; b; v; c]
+let params = [ w; b; v; c ]
 
-let scores (_ : model) : Scalar.expr = failwith "4A: scores"
+let scores (m : model) : Scalar.expr =
+  let open Scalar in
+  let open Tensor in
+  let h = relu (add (matmul x w) (expand b [ m.batch; m.hidden ])) in
+  let p = add (matmul h v) (expand c [ m.batch; m.classes ]) in
+  p
 
 (* 4B: take a score matrix and read the targets from y. *)
 let loss (_ : model) (_ : Scalar.expr) : Scalar.expr = failwith "4B: loss"
@@ -34,7 +45,9 @@ let step model ~lr =
 let compile model ~lr =
   let inputs = shapes model in
   let roots = step model ~lr in
-  let expected = [] :: inputs.(1) :: List.map (fun p -> inputs.(p)) [2;3;4;5] in
+  let expected =
+    [] :: inputs.(1) :: List.map (fun p -> inputs.(p)) [ 2; 3; 4; 5 ]
+  in
   let check roots =
     let g = Tensor.check inputs roots in
     if List.map (fun (e : Scalar.expr) -> g.shape e.id) roots <> expected then
