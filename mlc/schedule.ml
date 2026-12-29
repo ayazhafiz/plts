@@ -55,22 +55,27 @@ let cost (k : kernel) (axis : int) : int * int =
   let cost_accum = Bool.to_int @@ is_accumulator k axis in
   (* memory movement through the buffer on each iter *)
   let rhs_movement =
-    fold_expr (fun acc v -> acc + List.nth v.strides axis) 0 k.expr
+    fold_expr (fun acc v -> acc + (abs @@ List.nth v.strides axis)) 0 k.expr
   in
-  let lhs_movement = List.nth k.dst.strides axis in
+  let lhs_movement = abs @@ List.nth k.dst.strides axis in
   (lhs_movement + rhs_movement, cost_accum)
 
 let order (k : kernel) : int list =
   let axes = axes k in
-  let reducers = List.filter (is_accumulator k) axes in
+  (* store in reverse order for merging *)
+  let reducers = List.filter (is_accumulator k) axes |> List.rev in
   let others = List.filter (fun i -> not @@ is_accumulator k i) axes in
-  let others = List.map (fun i -> (cost k i, i)) others |> List.sort compare in
+  let others =
+    List.map (fun i -> (cost k i, i)) others
+    (* sort stable, keep index order on ties *)
+    |> List.sort (fun (ca, a) (cb, b) -> compare (ca, -a) (cb, -b))
+  in
   let rec merge acc = function
     | [], [] -> acc
     | r :: reducers, (ocost, o) :: others ->
         let rcost = cost k r in
         if ocost < rcost then merge (o :: acc) (r :: reducers, others)
-        else r :: merge (r :: acc) (reducers, (ocost, o) :: others)
+        else merge (r :: acc) (reducers, (ocost, o) :: others)
     | r :: reducers, [] -> merge (r :: acc) (reducers, [])
     | [], (_, o) :: others -> merge (o :: acc) ([], others)
   in
