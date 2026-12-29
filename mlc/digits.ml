@@ -31,7 +31,14 @@ let scores (m : model) : Scalar.expr =
   p
 
 (* 4B: take a score matrix and read the targets from y. *)
-let loss (_ : model) (_ : Scalar.expr) : Scalar.expr = failwith "4B: loss"
+let loss (m : model) (p : Scalar.expr) : Scalar.expr =
+  let open Scalar in
+  let open Tensor in
+  let errors = add p (mul y (expand (const (-1.)) [ m.batch; m.classes ])) in
+  let errors_sq = mul errors errors in
+  let error_per_batch = sum_to errors_sq [ m.classes ] in
+  let error = sum_to error_per_batch [] in
+  mul (mul (const 0.5) (const @@ float_of_int m.batch)) error
 
 (* 4C: return the four new parameter expressions, in params order. *)
 let update (_ : model) ~lr:(_ : float) (_ : Scalar.expr) : Scalar.expr list =

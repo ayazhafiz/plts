@@ -66,10 +66,10 @@ let infer_op (inputs : shape array) (e : shape op) : shape =
     | Transpose _ -> error "expected a rank-2 matrix"
     | Relu m | Positive m -> m
     | Expand (src, dst) ->
-        if not (can_expand src dst) then invalid_arg "cannot expand";
+        if not (can_expand src dst) then error "cannot expand";
         dst
     | Sum_to (src, dst) ->
-        if not (can_expand dst src) then invalid_arg "cannot expand";
+        if not (can_expand dst src) then error "cannot sum_to";
         dst
   in
   (try ignore (numel dst)
