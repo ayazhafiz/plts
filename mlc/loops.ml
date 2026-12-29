@@ -242,7 +242,10 @@ let fuse (program : program) : program =
     && producer.iter_axes = consumer_dst.iter_axes
     (* producer must have a single use, to avoid duplicate wrok *)
     && uses producer.dst.base = 1
-    (* views match, to preserve memory addressing *)
+    (* views match, to preserve memory addressing.
+       important to ensure  that the element the consumer is requesting is *exactly*
+       the element the producer would compute at this same iteration.
+    *)
     && producer.dst.strides = consumer_src.strides
   in
   let rec goe k e =
@@ -270,6 +273,13 @@ let fuse (program : program) : program =
     |> List.filter (fun k -> not @@ TagSet.mem k.dst.base !inlined)
   in
   { program with kernels }
+
+module Buffers = Set.Make (struct
+  type t = int * int
+  (** last use * buffer_id *)
+
+  let compare = compare
+end)
 
 let allocate ~size:(_ : tag -> int) (_ : lifetime list) : (tag * int) list =
   failwith "3G: allocate"
