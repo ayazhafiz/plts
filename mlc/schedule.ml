@@ -61,7 +61,6 @@ let cost (k : kernel) (axis : int) : int * int =
   (lhs_movement + rhs_movement, cost_accum)
 
 let order (k : kernel) : int list =
-  (* store in reverse order for merging *)
   let axes = axes k in
   let reducers = List.filter (is_accumulator k) axes in
   let others = List.filter (fun i -> not @@ is_accumulator k i) axes in
