@@ -122,8 +122,29 @@ let tile (k : kernel) : kernel =
 
 (* 5F. Return the C body for one tiled product, including initialization
    and final stores. base maps a view's tag to its allocated C array name. *)
-let emit_block ~base:(_ : Scalar.tag -> string) (_k : kernel) : string =
-  failwith "5F: emit_block"
+let emit_block ~base (k : kernel) =
+  let rows, cols, depth, height, width =
+    match k.iter_axes with
+    | [ rows; cols; depth; height; width ] -> (rows, cols, depth, height, width)
+    | _ -> invalid_arg "emit_block: expected a tiled product"
+  in
+  let buf = Buffer.create 512 in
+  let line indent fmt = C.line buf indent fmt in
+  let cells indent =
+    line indent "%s" (C.for_loop "ii" height);
+    line (indent + 1) "%s" (C.for_loop "jj" width)
+  in
+  let indices k = [ "io"; "jo"; k; "ii"; "jj" ] in
+  line 2 "%s" (C.for_loop "io" rows);
+  line 3 "%s {" (C.for_loop "jo" cols);
+  line 4 "float acc[%d][%d] = {0};" height width;
+  line 4 "%s" (C.for_loop "k" depth);
+  cells 5;
+  line 7 "acc[ii][jj] += %s;" (C.expr ~base ~indices:(indices "k") k.expr);
+  cells 4;
+  line 6 "%s = acc[ii][jj];" (C.view ~base ~indices:(indices "0") k.dst);
+  line 3 "}";
+  Buffer.contents buf
 
 (* Driver supplied by the workbook. Keep the baseline independent of all labs. *)
 type strategy = Base | Greedy | Tiled | Blocked
