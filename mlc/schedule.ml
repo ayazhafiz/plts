@@ -61,23 +61,20 @@ let cost (k : kernel) (axis : int) : int * int =
   (lhs_movement + rhs_movement, cost_accum)
 
 let order (k : kernel) : int list =
-  let axes = axes k in
   (* store in reverse order for merging *)
-  let reducers = List.filter (is_accumulator k) axes |> List.rev in
-  let others = List.filter (fun i -> not @@ is_accumulator k i) axes in
+  let reducers, others =
+    List.partition (is_accumulator k) (List.rev (axes k))
+  in
   let others =
     List.map (fun i -> (cost k i, i)) others
-    (* sort stable, keep index order on ties *)
-    |> List.sort (fun (ca, a) (cb, b) -> compare (ca, -a) (cb, -b))
+    |> List.stable_sort (fun (a, _) (b, _) -> compare a b)
   in
   let rec merge acc = function
-    | [], [] -> acc
-    | r :: reducers, (ocost, o) :: others ->
-        let rcost = cost k r in
-        if ocost < rcost then merge (o :: acc) (r :: reducers, others)
-        else merge (r :: acc) (reducers, (ocost, o) :: others)
-    | r :: reducers, [] -> merge (r :: acc) (reducers, [])
-    | [], (_, o) :: others -> merge (o :: acc) ([], others)
+    | [], others -> List.rev (List.map snd others) @ acc
+    | reducers, [] -> List.rev reducers @ acc
+    | r :: rs, (ocost, o) :: os ->
+        if ocost < cost k r then merge (o :: acc) (r :: rs, os)
+        else merge (r :: acc) (rs, (ocost, o) :: os)
   in
   merge [] (reducers, others)
 
