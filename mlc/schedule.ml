@@ -15,6 +15,8 @@ let permute (k : kernel) (order : int list) : kernel =
   let expr = map_expr permute_view k.expr in
   { k with dst = permute_view k.dst; iter_axes; expr }
 
+let is_accumulator k i = List.nth k.dst.strides i = 0
+
 (* 5B. Assume a valid permutation. Keep the order of reduction axes. *)
 let legal (k : kernel) (order : int list) : bool =
   (* A schedule is legal if we don't permute any axes that are accumulators. Why?
@@ -42,16 +44,41 @@ let legal (k : kernel) (order : int list) : bool =
   match k.mode with
   | Store -> true (* overwrites always ok *)
   | Accumulate ->
-      let is_accumulator i = List.nth k.dst.strides i = 0 in
-      List.filter is_accumulator (axes k) = List.filter is_accumulator order
+      List.filter (is_accumulator k) (axes k)
+      = List.filter (is_accumulator k) order
 
 (* 5C. Return (movement in elements, reduction penalty). Return the chosen
    order outermost first. On a tie put the larger original index inside. *)
-let cost (_k : kernel) (_axis : int) : int * int = failwith "5C: cost"
-let order (_k : kernel) : int list = failwith "5C: order"
+let cost (k : kernel) (axis : int) : int * int =
+  (* accumulator/reducer columns cost more; as the store location doesn't
+     change, they force a dependency between loop iterations *)
+  let cost_accum = Bool.to_int @@ is_accumulator k axis in
+  (* memory movement through the buffer on each iter *)
+  let rhs_movement =
+    fold_expr (fun acc v -> acc + List.nth v.strides axis) 0 k.expr
+  in
+  let lhs_movement = List.nth k.dst.strides axis in
+  (lhs_movement + rhs_movement, cost_accum)
+
+let order (k : kernel) : int list =
+  (* store in reverse order for merging *)
+  let axes = axes k in
+  let reducers = List.filter (is_accumulator k) axes in
+  let others = List.filter (fun i -> not @@ is_accumulator k i) axes in
+  let others = List.map (fun i -> (cost k i, i)) others |> List.sort compare in
+  let rec merge acc = function
+    | [], [] -> acc
+    | r :: reducers, (ocost, o) :: others ->
+        let rcost = cost k r in
+        if ocost < rcost then merge (o :: acc) (r :: reducers, others)
+        else r :: merge (r :: acc) (reducers, (ocost, o) :: others)
+    | r :: reducers, [] -> merge (r :: acc) (reducers, [])
+    | [], (_, o) :: others -> merge (o :: acc) ([], others)
+  in
+  merge [] (reducers, others)
 
 (* 5D is a measurement lab. 5E: split one axis exactly, then tile an
-   eligible [i;j;k] product into [io;jo;k;ii;jj] with a 2 x 4 output tile. *)
+     eligible [i;j;k] product into [io;jo;k;ii;jj] with a 2 x 4 output tile. *)
 let split (_k : kernel) ~axis:(_ : int) ~factor:(_ : int) : kernel =
   failwith "5E: split"
 
