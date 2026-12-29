@@ -40,8 +40,16 @@ let loss (m : model) (p : Scalar.expr) : Scalar.expr =
   mul (const @@ (0.5 /. float_of_int m.batch)) error
 
 (* 4C: return the four new parameter expressions, in params order. *)
-let update (_ : model) ~lr:(_ : float) (_ : Scalar.expr) : Scalar.expr list =
-  failwith "4C: update"
+let update (m : model) ~(lr : float) (l : Scalar.expr) : Scalar.expr list =
+  let open Scalar in
+  let open Tensor in
+  let shapes = shapes m in
+  let g = check shapes params in
+  let grads = gradient shapes l ~wrt:params in
+  let lr_mul = const @@ (-1. *. lr) in
+  List.map2
+    (fun dx x -> add x (mul dx (expand lr_mul (g.shape x.id))))
+    grads params
 
 let step model ~lr =
   let p = scores model in
