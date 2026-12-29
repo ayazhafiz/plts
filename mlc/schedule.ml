@@ -9,27 +9,26 @@ module IntSet = Set.Make (struct
   let compare = compare
 end)
 
+let rec map_views vf e =
+  match e with
+  | Load v -> Load (vf v)
+  | Const f -> Const f
+  | Add (m, n) -> Add (map_views vf m, map_views vf n)
+  | Mul (m, n) -> Mul (map_views vf m, map_views vf n)
+  | Relu m -> Relu (map_views vf m)
+  | Positive m -> Positive (map_views vf m)
+
+let get_axes_idxs axes = List.init (List.length axes) Fun.id
+
 let permute (k : kernel) (order : int list) : kernel =
-  let permute_list a =
-    if List.length a <> List.length order then invalid_arg "wrong length";
-    if List.exists (fun i -> i < 0) order then invalid_arg "negatives";
-    if List.exists (fun i -> i >= List.length a) order then invalid_arg "OOB";
-    if IntSet.cardinal (IntSet.of_list order) <> List.length order then
-      invalid_arg "duplicates";
-    List.map (List.nth a) order
-  in
-  let permute_view (v : view) = { v with strides = permute_list v.strides } in
-  let rec permute_expr e =
-    match e with
-    | Load v -> Load (permute_view v)
-    | Const f -> Const f
-    | Add (m, n) -> Add (permute_expr m, permute_expr n)
-    | Mul (m, n) -> Mul (permute_expr m, permute_expr n)
-    | Relu m -> Relu (permute_expr m)
-    | Positive m -> Positive (permute_expr m)
-  in
+  let axesi = get_axes_idxs k.iter_axes in
+  if List.sort compare order <> axesi then
+    invalid_arg "invalid axis permutation";
+  let permute_list a = List.map (List.nth a) order in
+  let permute_view v = { v with strides = permute_list v.strides } in
   let iter_axes = permute_list k.iter_axes in
-  { k with dst = permute_view k.dst; iter_axes; expr = permute_expr k.expr }
+  let expr = map_views permute_view k.expr in
+  { k with dst = permute_view k.dst; iter_axes; expr }
 
 (* 5B. Assume a valid permutation. Keep the order of reduction axes. *)
 let legal (k : kernel) (order : int list) : bool =
@@ -54,22 +53,13 @@ let legal (k : kernel) (order : int list) : bool =
      lead to a different result.
      Note that the way to avoid this is to avoid changing the relative order of
      the axes that accumulate. So we must keep the relative order (0_1, 0_2).
-   *)
+  *)
   match k.mode with
   | Store -> true (* overwrites always ok *)
   | Accumulate ->
-      let strides = k.dst.strides in
-      let req_order =
-        List.filter_map
-          (fun (i, n) -> if n == 0 then Some i else None)
-          (List.combine (List.init (List.length strides) Fun.id) strides)
-      in
-      let proposed_order =
-        List.filter_map
-          (fun i -> if List.nth strides i = 0 then Some i else None)
-          order
-      in
-      req_order = proposed_order
+      let axesi = get_axes_idxs k.iter_axes in
+      let is_accumulator i = List.nth k.dst.strides i = 0 in
+      List.filter is_accumulator axesi = List.filter is_accumulator order
 
 (* 5C. Return (movement in elements, reduction penalty). Return the chosen
    order outermost first. On a tie put the larger original index inside. *)
