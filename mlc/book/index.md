@@ -99,4 +99,20 @@ Allow roughly 5–8 hours in total. After the defense, the next chapter will rep
 
 Read [How to defend a change](./review.md) before the first review. You can use an LLM to implement. You own the reasoning. Use libraries for tooling, external references and data loading, but write the compiler, kernels, gradients and optimizer yourself or with your coding assistant. Keep numerical libraries out of the execution path.
 
-This is an independent adaptation of [Hotz's draft 10-411](https://10-411.com/) and [technical syllabus](https://gist.github.com/geohot/4768597d9dc536446ee2d5de1f29e89d). We move training forward and choose depth on one device over sharding and automated kernel search. The assignments and rules here are for self-study.
+## Coverage roadmap
+
+This independent course follows [Hotz's draft 10-411 schedule](https://10-411.com/#course) and uses the [technical syllabus](https://gist.github.com/geohot/4768597d9dc536446ee2d5de1f29e89d) for operation details. We moved training forward so we can test each optimization on the same model. The rows below track topics, not assignment equivalence. Only the linked chapters are available so far.
+
+| 10-411 weeks | What we can run today | What we'll build or investigate next |
+| --- | --- | --- |
+| 1–2 · Graphs and memory | [Rewrites and CSE](./1.md), [shapes and bounds](./2.md), [buffers](./3.md) | Compare hash-consing with CSE. Add scoped calls, symbolic indexing, dtypes and explicit ordering of loads and stores. |
+| 3–5 · Lowering and movement | [C loops, matrix products, reductions, views and fusion](./3.md) | Derive convolution from slicing, padding, reshape and general axis permutations. Compare fusion with staging a temporary. |
+| 6 · Models | [Tensor gradients](./2.md#2e) and [MNIST training](./4.md) | Add detach, file-backed weights and numerical primitives. Check ResNet and language model inference against reference outputs. |
+| 7 · CPU parallelism | [Single-thread scheduling and SIMD](./5.md) | Finish [register blocking](./5.md#5f), autotune tile shapes, then assign independent tiles to CPU threads. |
+| 8 · GPU kernels | Planned | Generate CUDA or HIP, map global and local axes, synchronize shared memory, then study tensor cores and FlashAttention. |
+| 9 · Sharding | Planned | Split a training step across devices. Check the combined gradients against one device and measure communication. |
+| 10 · Verification | Planned | Prove a schedule rewrite preserves addresses and reduction order. Find a counterexample when a precondition is removed. |
+| 11 · LLM optimization | Planned | Compare model-proposed kernels with our autotuner under the same correctness tests and timing budget. |
+| 12–14 · Project | Planned | Reproduce a paper or target new hardware. Publish the experiment, baseline and limitations. |
+
+GPU and multi-device performance require suitable hardware. Keep simulated correctness checks separate from hardware measurements.
