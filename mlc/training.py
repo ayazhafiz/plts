@@ -25,16 +25,55 @@ def decode(images: bytes, labels: bytes) -> tuple[bytes, bytes, int]:
     return images, labels, pixels
 
 
-def batch(data, start, size, classes):
+def batch(
+    data: tuple[bytes, bytes, int], start: int, size: int, classes: int
+) -> tuple[list[float], list[float]]:
     """Return flat lists X (normalized pixels), Y (one-hot targets)."""
-    raise NotImplementedError('4F: batch')
+    images, labels, pixels = data
+    stop = start + size
+    if start < 0 or size <= 0 or stop > len(labels):
+        raise ValueError("Batch outside dataset")
+
+    x = [pixel / 255 for pixel in images[start * pixels : stop * pixels]]
+    y = [0.0] * (size * classes)
+    for i, label in enumerate(labels[start:stop]):
+        if label >= classes:
+            raise ValueError(f"Label {label} at image {start + i} outside class range")
+        y[i * classes + label] = 1.0
+    return x, y
 
 
 def epoch(data, starts, size, classes, current, spare, step, *, update):
     """Return (current, spare, (mean loss, accuracy fraction)) after all starts."""
-    raise NotImplementedError('4G: epoch')
+    _, labels, _ = data
+    total_loss = 0.0
+    correct = 0
+    for start in starts:
+        x, y = batch(data, start, size, classes)
+        loss, scores = step(x, y, current, spare)
+        total_loss += loss
+        for i, label in enumerate(labels[start : start + size]):
+            row = scores[i * classes : (i + 1) * classes]
+            correct += row.index(max(row)) == label
+        if update:
+            current, spare = spare, current
+
+    count = len(starts)
+    return current, spare, (total_loss / count, correct / (count * size))
 
 
 def fit(data, split, size, classes, current, spare, step):
     """Return three metric pairs: validation before, one training epoch, validation after."""
-    raise NotImplementedError('4H: fit')
+    count = len(data[1])
+    if not 0 < split < count or size <= 0 or split % size or (count - split) % size:
+        raise ValueError("Training and validation each need full, nonempty batches")
+
+    train = range(0, split, size)
+    validation = range(split, count, size)
+    history = []
+    for starts, update in [(validation, False), (train, True), (validation, False)]:
+        current, spare, metrics = epoch(
+            data, starts, size, classes, current, spare, step, update=update
+        )
+        history.append(metrics)
+    return history
