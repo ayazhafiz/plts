@@ -216,7 +216,58 @@ let emit ~(plan : (tag * int) list) ({ kernels; outputs } : program) : string =
   line 0 "}";
   Buffer.contents buf
 
-let fuse (_ : program) : program = failwith "3F: fuse"
+let uses (program : program) : tag -> int =
+  let steps = steps program in
+  let uses = Hashtbl.create 64 in
+  let get_uses t = Hashtbl.find_opt uses t |> Option.value ~default:0 in
+  let add_use t = Hashtbl.replace uses t (get_uses t + 1) in
+  List.iter (fun s -> List.iter add_use s.reads) steps;
+  List.iter (fun (_, v) -> add_use v.base) program.outputs;
+  get_uses
+
+module TagSet = Set.Make (struct
+  type t = tag
+
+  let compare = compare
+end)
+
+let fuse (program : program) : program =
+  let uses = uses program in
+  let inlined = ref @@ TagSet.empty in
+  let producers = Hashtbl.create 64 in
+  let can_inline producer consumer =
+    (* both producer and consumer must be Stores, to avoid consuming incomplete reductions *)
+    (producer.mode = Store && consumer.mode = Store)
+    (* iterations must match, to ensure loop bounds are compatible *)
+    && producer.iter_axes = consumer.iter_axes
+    (* producer must have a single use, to avoid duplicate wrok *)
+    && uses producer.dst.base = 1
+    (* views match, to preserve memory addressing *)
+    && producer.dst.strides = consumer.dst.strides
+  in
+  let rec goe k e =
+    match e with
+    | Load x -> (
+        match Hashtbl.find_opt producers x.base with
+        | Some k' when can_inline k' k ->
+            inlined := TagSet.add x.base !inlined;
+            k'.expr
+        | _ -> Load x)
+    | Const f -> Const f
+    | Add (m, n) -> Add (goe k m, goe k n)
+    | Mul (m, n) -> Mul (goe k m, goe k n)
+    | Relu m -> Relu (goe k m)
+    | Positive m -> Positive (goe k m)
+  in
+  let handle ({ dst; expr; _ } as k) =
+    let expr' = goe k expr in
+    Hashtbl.replace producers dst.base { k with expr = expr' }
+  in
+  List.iter handle program.kernels;
+  let kernels =
+    List.filter (fun k -> not @@ TagSet.mem k.dst.base !inlined) program.kernels
+  in
+  { program with kernels }
 
 let allocate ~size:(_ : tag -> int) (_ : lifetime list) : (tag * int) list =
   failwith "3G: allocate"
