@@ -10,7 +10,7 @@
  (name scalar_lab)
  (wrapped false)
  (modules scalar tensor tensor_c c_runner loops schedule digits)
- (preprocess (pps mlc_dbg ppx_deriving.show ppx_deriving.map)))
+ (preprocess (pps mlc_dbg ppx_deriving.show ppx_deriving.map ppx_deriving.fold)))
 
 (library
  (name snapshot)
@@ -31,7 +31,7 @@
  (name check)
  (modes byte exe)
  (modules check check_helpers scalar_checks tensor_checks loop_checks digit_checks schedule_checks typed_fixture line network)
- (preprocess (pps mlc_dbg ppx_deriving.show ppx_deriving.map))
+ (preprocess (pps mlc_dbg ppx_deriving.show ppx_deriving.map ppx_deriving.fold))
  (libraries scalar_lab snapshot alcotest))
 
 (executable

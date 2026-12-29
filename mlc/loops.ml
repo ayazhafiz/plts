@@ -148,13 +148,7 @@ let lower (g : checked) : program =
   { kernels; outputs }
 
 let steps ({ kernels; _ } : program) : step list =
-  let rec get_reads (e : view expr) : tag list =
-    match e with
-    | Load v -> [ v.base ]
-    | Const _ -> []
-    | Add (m, n) | Mul (m, n) -> get_reads m @ get_reads n
-    | Relu m | Positive m -> get_reads m
-  in
+  let get_reads e = fold_expr (fun acc v -> acc @ [ v.base ]) [] e in
   List.map
     (function k -> { write = k.dst.base; reads = get_reads k.expr })
     kernels
