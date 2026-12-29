@@ -38,7 +38,7 @@ let loss (m : model) (p : Scalar.expr) : Scalar.expr =
   let errors_sq = mul errors errors in
   let error_per_batch = sum_to errors_sq [ m.classes ] in
   let error = sum_to error_per_batch [] in
-  mul (mul (const 0.5) (const @@ float_of_int m.batch)) error
+  mul (const @@ (0.5 /. float_of_int m.batch)) error
 
 (* 4C: return the four new parameter expressions, in params order. *)
 let update (_ : model) ~lr:(_ : float) (_ : Scalar.expr) : Scalar.expr list =
