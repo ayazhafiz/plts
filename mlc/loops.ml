@@ -65,14 +65,14 @@ let view (c : checked) (e : expr) : view =
   go e
 
 (* 3C: replace unit with your IR. Extend lowering and emission in 3E. *)
-type expr =
-  | Load of view
+type 'v expr =
+  | Load of 'v
   | Const of float
-  | Add of expr * expr
-  | Mul of expr * expr
-  | Relu of expr
-  | Positive of expr
-[@@deriving show]
+  | Add of 'v expr * 'v expr
+  | Mul of 'v expr * 'v expr
+  | Relu of 'v expr
+  | Positive of 'v expr
+[@@deriving show, map, fold]
 
 type write_mode = Store | Accumulate [@@deriving show]
 
@@ -80,7 +80,7 @@ type kernel = {
   dst : view;
   dst_shape : shape;
   iter_axes : int list;
-  expr : expr;
+  expr : view expr;
   mode : write_mode;
 }
 [@@deriving show]
@@ -148,7 +148,7 @@ let lower (g : checked) : program =
   { kernels; outputs }
 
 let steps ({ kernels; _ } : program) : step list =
-  let rec get_reads (e : expr) : tag list =
+  let rec get_reads (e : view expr) : tag list =
     match e with
     | Load v -> [ v.base ]
     | Const _ -> []

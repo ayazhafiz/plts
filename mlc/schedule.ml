@@ -9,15 +9,6 @@ module IntSet = Set.Make (struct
   let compare = compare
 end)
 
-let rec map_views vf e =
-  match e with
-  | Load v -> Load (vf v)
-  | Const f -> Const f
-  | Add (m, n) -> Add (map_views vf m, map_views vf n)
-  | Mul (m, n) -> Mul (map_views vf m, map_views vf n)
-  | Relu m -> Relu (map_views vf m)
-  | Positive m -> Positive (map_views vf m)
-
 let get_axes_idxs axes = List.init (List.length axes) Fun.id
 
 let permute (k : kernel) (order : int list) : kernel =
@@ -27,7 +18,7 @@ let permute (k : kernel) (order : int list) : kernel =
   let permute_list a = List.map (List.nth a) order in
   let permute_view v = { v with strides = permute_list v.strides } in
   let iter_axes = permute_list k.iter_axes in
-  let expr = map_views permute_view k.expr in
+  let expr = map_expr permute_view k.expr in
   { k with dst = permute_view k.dst; iter_axes; expr }
 
 (* 5B. Assume a valid permutation. Keep the order of reduction axes. *)
