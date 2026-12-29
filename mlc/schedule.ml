@@ -81,6 +81,8 @@ let order (k : kernel) : int list =
 (* 5D is a measurement lab. 5E: split one axis exactly, then tile an
      eligible [i;j;k] product into [io;jo;k;ii;jj] with a 2 x 4 output tile. *)
 let split (k : kernel) ~(axis : int) ~factor:(f : int) : kernel =
+  if axis < 0 || axis >= List.length k.iter_axes then invalid_arg "invalid axis";
+  if f < 1 then invalid_arg "bad factor";
   (*
     for (i = 0; i < 100; ++i) for (j = 0; j < 10; ++i) x[10*i + j]
 
@@ -88,19 +90,21 @@ let split (k : kernel) ~(axis : int) ~factor:(f : int) : kernel =
 
     for (i0 = 0; i0 < 50; ++i0) for (i1 = 0; i1 < 2; ++i1)
         for (j = 0; j < 10; ++i)
-            x[20i0 + 10i1 + j] // = x[10*(2i1 + i0) + j]
+            x[20i0 + 10i1 + j] // = x[10*(2i0 + i1) + j]
 
     so for given f over axis length n, we have that iter is extended by [n/f, f]
     and splits are extended by [sf, s]
   *)
-  let split_stride s =
-    List.mapi (fun i s -> if i == axis then [ s * f; s ] else [ s ]) s
-    |> List.flatten
+  let split_at expand xs =
+    List.mapi (fun i x -> if i == axis then expand x else [ x ]) xs
+    |> List.concat
   in
+  let split_stride = split_at (fun s -> [ s * f; s ]) in
   let split_view v = { v with strides = split_stride v.strides } in
-  let split_axes a =
-    List.mapi (fun i n -> if i == axis then [ n / f; f ] else [ n ]) a
-    |> List.flatten
+  let split_axes =
+    split_at (fun n ->
+        if n mod f <> 0 then invalid_arg "bad factor";
+        [ n / f; f ])
   in
   {
     k with
