@@ -235,21 +235,21 @@ let fuse (program : program) : program =
   let uses = uses program in
   let inlined = ref @@ TagSet.empty in
   let producers = Hashtbl.create 64 in
-  let can_inline producer consumer =
+  let can_inline producer consumer_dst consumer_src =
     (* both producer and consumer must be Stores, to avoid consuming incomplete reductions *)
-    (producer.mode = Store && consumer.mode = Store)
+    (producer.mode = Store && consumer_dst.mode = Store)
     (* iterations must match, to ensure loop bounds are compatible *)
-    && producer.iter_axes = consumer.iter_axes
+    && producer.iter_axes = consumer_dst.iter_axes
     (* producer must have a single use, to avoid duplicate wrok *)
     && uses producer.dst.base = 1
     (* views match, to preserve memory addressing *)
-    && producer.dst.strides = consumer.dst.strides
+    && producer.dst.strides = consumer_src.strides
   in
   let rec goe k e =
     match e with
     | Load x -> (
         match Hashtbl.find_opt producers x.base with
-        | Some k' when can_inline k' k ->
+        | Some k' when can_inline k' k x ->
             inlined := TagSet.add x.base !inlined;
             k'.expr
         | _ -> Load x)
@@ -261,11 +261,13 @@ let fuse (program : program) : program =
   in
   let handle ({ dst; expr; _ } as k) =
     let expr' = goe k expr in
-    Hashtbl.replace producers dst.base { k with expr = expr' }
+    let k' = { k with expr = expr' } in
+    Hashtbl.replace producers dst.base k';
+    k'
   in
-  List.iter handle program.kernels;
   let kernels =
-    List.filter (fun k -> not @@ TagSet.mem k.dst.base !inlined) program.kernels
+    List.map handle program.kernels
+    |> List.filter (fun k -> TagSet.mem k.dst.base !inlined)
   in
   { program with kernels }
 
