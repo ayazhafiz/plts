@@ -267,7 +267,7 @@ let fuse (program : program) : program =
   in
   let kernels =
     List.map handle program.kernels
-    |> List.filter (fun k -> TagSet.mem k.dst.base !inlined)
+    |> List.filter (fun k -> not @@ TagSet.mem k.dst.base !inlined)
   in
   { program with kernels }
 
