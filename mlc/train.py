@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import math
 import random
+import re
 import statistics
 import subprocess
 import tempfile
@@ -90,12 +91,10 @@ def benchmark(schedule, base, selected, batch, inputs, outputs, buffers):
             elapsed = time.perf_counter() - before
             rates[i].append(batch * repeats / elapsed)
     baseline, candidate = map(statistics.median, rates)
-    print('All six outputs match byte for byte.')
-    print(f'Median native images/s: base={baseline:.0f} selected({schedule})={candidate:.0f} '
-          f'speedup={candidate/baseline:.2f}x')
+    return baseline, candidate
 
 
-def main(root, mode, schedule='base'):
+def main(root, mode, schedule='base', beam=None):
     cache = root / '_build' / 'mnist'
     cache.mkdir(parents=True, exist_ok=True)
     if mode == 'preview':
@@ -170,14 +169,49 @@ def main(root, mode, schedule='base'):
             y[i*classes + digit] = 1
         return pointers(x, y, *params), targets
 
-    if mode == 'bench':
-        base_header, base_code = generate(root, 'base')
-        if base_header != header:
-            raise SystemExit('Model metadata differs from base')
+    if mode in ('bench', 'tune'):
         inputs, _ = prepare(train, 0)
         buffers = [loss, scores, *spare]
-        benchmark(schedule, native(base_code), run, batch, inputs, pointers(*buffers), buffers)
-        return
+        outputs = pointers(*buffers)
+
+        def load(name):
+            other_header, source = generate(root, name)
+            if other_header != header:
+                raise SystemExit('Model metadata differs from base')
+            return native(source)
+
+        if mode == 'bench':
+            baseline, candidate = benchmark(schedule, load('base'), run, batch, inputs, outputs, buffers)
+            print('All six outputs match byte for byte.')
+            print(f'Median native images/s: base={baseline:.0f} selected({schedule})={candidate:.0f} '
+                  f'speedup={candidate/baseline:.2f}x')
+            return
+
+        rates = {}
+
+        def score(name):
+            if name not in rates:
+                _, rate = benchmark(name, run, load(name), batch, inputs, outputs, buffers)
+                rates[name] = rate
+                print(f'{name:>8}  {rate:9.0f} images/s  all six outputs match', flush=True)
+            return rates[name]
+
+        score('greedy')
+        command = ['dune', 'exec', 'mlc/mnist.exe', '--', 'tune', str(beam or 'grid')]
+        with subprocess.Popen(command, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              text=True) as search:
+            assert search.stdout and search.stdin
+            for line in search.stdout:
+                action, name = line.split()
+                if action == 'best' and name in rates:
+                    print(f'Best tile: {name} ({rates[name] / rates["greedy"]:.2f}x greedy)')
+                    winner = max(('greedy', name), key=rates.__getitem__)
+                    print(f'Recheck: mlc/run mnist bench --schedule {winner}')
+                    return
+                if action != 'try' or not re.fullmatch(r'[1-9]\d*x[1-9]\d*', name):
+                    raise SystemExit(f'Invalid search response: {line.strip()}')
+                print(score(name), file=search.stdin, flush=True)
+        raise SystemExit('Search stopped without a measured winner')
 
     def measure(name, data, starts, update):
         nonlocal params, spare

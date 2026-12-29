@@ -4,6 +4,16 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 
 <Progress />
 
+## Chapter 6 · Autotuning
+
+[Run a new tile before writing any code](./6.md). Can a compiler discover a faster schedule on your machine? Implement the search in `mlc/tune.ml`.
+
+| Lab | Decision |
+| --- | --- |
+| [6A · Candidates](./6.md#6a) | Which tile shapes are worth compiling? |
+| [6B · Grid search](./6.md#6b) | Which correct program ran fastest? |
+| [6C · Beam search](./6.md#6c) | Which programs can we afford to skip? |
+
 ## Chapter 5 · Scheduling
 
 [Follow a single multiply through three loop orders](./5.md). Keep the Chapter 4 model fixed. Write the scheduling passes in `mlc/schedule.ml` and measure the native result on your CPU.
@@ -108,7 +118,7 @@ This independent course follows [Hotz's draft 10-411 schedule](https://10-411.co
 | 1–2 · Graphs and memory | [Rewrites and CSE](./1.md), [shapes and bounds](./2.md), [buffers](./3.md) | Compare hash-consing with CSE. Add scoped calls, symbolic indexing, dtypes and explicit ordering of loads and stores. |
 | 3–5 · Lowering and movement | [C loops, matrix products, reductions, views and fusion](./3.md) | Derive convolution from slicing, padding, reshape and general axis permutations. Compare fusion with staging a temporary. |
 | 6 · Models | [Tensor gradients](./2.md#2e) and [MNIST training](./4.md) | Add detach, file-backed weights and numerical primitives. Check ResNet and language model inference against reference outputs. |
-| 7 · CPU parallelism | [Single-thread scheduling and SIMD](./5.md) | Finish [register blocking](./5.md#5f), autotune tile shapes, then assign independent tiles to CPU threads. |
+| 7 · CPU parallelism | [Register blocking](./5.md#5f) and [tile search](./6.md) | Assign independent tiles to CPU threads. |
 | 8 · GPU kernels | Planned | Generate CUDA or HIP, map global and local axes, synchronize shared memory, then study tensor cores and FlashAttention. |
 | 9 · Sharding | Planned | Split a training step across devices. Check the combined gradients against one device and measure communication. |
 | 10 · Verification | Planned | Prove a schedule rewrite preserves addresses and reduction order. Find a counterexample when a precondition is removed. |

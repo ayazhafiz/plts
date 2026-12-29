@@ -94,6 +94,21 @@ let training strategy =
   List.iter2 (outputs Alcotest.(check (array (float 0.))) "vs base"
     ["loss";"scores";"W'";"b'";"V'";"c'"]) (run Base) (run strategy)
 
+let tiles = Alcotest.(list (pair int int))
+
+let race search scores expected visited =
+  let seen = ref [] in
+  let measure tile =
+    if List.mem tile !seen then Alcotest.fail "measured a tile twice";
+    seen := tile :: !seen;
+    match List.assoc_opt tile scores with
+    | Some score -> score
+    | None -> Alcotest.fail "measured a tile outside the search space"
+  in
+  let winner = search ~measure (List.map fst scores) in
+  Alcotest.(check (pair int int)) "winner" expected winner;
+  Alcotest.check tiles "measured tiles" (List.sort compare visited) (List.sort compare !seen)
+
 let cases = [
   "5A", [
     test "non-self-inverse cycle moves all three views" (fun () ->
@@ -161,6 +176,31 @@ let cases = [
             expr = Mul (load 0 [10;0;1;5;0],load 1 [0;4;8;0;1])} (tile product));
     test "tiled transposes, reductions and fallback" (fun () -> native Tiled);
     test "tiled training step" (fun () -> training Tiled) ];
-  "5F", [test "blocked transposed operands and multiple tiles" (fun () -> native Blocked);
-          test "blocked forward and backward products" (fun () -> training Blocked) ]
+  "5F", [test "blocked transposed operands and multiple tiles" (fun () -> native (Blocked (2,4)));
+          test "blocked forward and backward products" (fun () -> training (Blocked (2,4))) ];
+  "6A", [test "one row, eight columns: transposes and fallback" (fun () -> native (Blocked (1,8)));
+    test "non-square budget boundary and non-power-of-two dimensions" (fun () ->
+        Alcotest.check tiles "6x12, budget 4" [1,1;1,2;1,4;2,1;2,2]
+          (List.sort compare (Tune.candidates ~rows:6 ~cols:12 ~budget:4)));
+    test "odd columns and an exact row split" (fun () ->
+        Alcotest.check tiles "8x5, budget 8" [1,1;2,1;4,1;8,1]
+          (List.sort compare (Tune.candidates ~rows:8 ~cols:5 ~budget:8)));
+    test "no zero-sized tiles" (fun () ->
+        Alcotest.check tiles "zero budget" [] (Tune.candidates ~rows:2 ~cols:8 ~budget:0)) ];
+  "6B", [test "maximize throughput, not the last measurement" (fun () ->
+        race Tune.best [((1,1),3.);((1,2),9.);((2,1),5.)] (1,2) [1,1;1,2;2,1]);
+    test "lexicographically smallest tile wins ties" (fun () ->
+        race Tune.best [((2,2),8.);((1,4),8.)] (1,4) [2,2;1,4]);
+    test "empty grid" (fun () -> invalid "empty" (fun () -> Tune.best ~measure:(Fun.const 1.) [])) ];
+  "6C", [test "narrow beam prunes a promising branch" (fun () ->
+        race (Tune.beam ~width:1) [((1,1),1.);((2,1),8.);((1,2),7.);((1,4),12.);((2,2),6.)]
+          (2,1) [1,1;2,1;1,2;2,2]);
+    test "wider beam finds a late win and measures shared children once" (fun () ->
+        race (Tune.beam ~width:2) [((1,1),10.);((2,1),8.);((1,2),7.);((1,4),12.);((2,2),6.)]
+          (1,4) [1,1;2,1;1,2;1,4;2,2]);
+    test "ties keep the smaller parent; an isolated tile is unreachable" (fun () ->
+        race (Tune.beam ~width:1) [((2,1),5.);((1,1),1.);((1,2),5.);((4,1),9.);((8,8),20.)]
+          (1,2) [1,1;1,2;2,1]);
+    test "invalid width" (fun () -> invalid "width=0" (fun () ->
+        Tune.beam ~width:0 ~measure:(Fun.const 1.) [1,1])) ]
 ]

@@ -15,6 +15,7 @@ export default defineConfig({
         { text: '3 · Loops and storage', link: '/3' },
         { text: '4 · Training on MNIST', link: '/4' },
         { text: '5 · Scheduling', link: '/5' },
+        { text: '6 · Autotuning', link: '/6' },
         { text: 'Office hours & review', link: '/review' }
       ] }
     ]

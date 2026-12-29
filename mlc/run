@@ -28,9 +28,9 @@ Only update writes snapshots. File paths are relative to your current directory.
 commands = parser.add_subparsers(dest="command", required=True)
 commands.add_parser("list", help="list labs and case numbers")
 digits = commands.add_parser("mnist", help="inspect, benchmark or train the MNIST model")
-digits.add_argument("mode", choices=["preview", "c", "asm", "bench", "overfit", "train", "test", "student"])
-digits.add_argument("--schedule", choices=["base", "greedy", "tiled", "blocked"], default="base",
-                    help="loop schedule (default: base)")
+digits.add_argument("mode", choices=["preview", "c", "asm", "bench", "tune", "overfit", "train", "test", "student"])
+digits.add_argument("--schedule", help="base (default), greedy, tiled, blocked or HxW, e.g. 2x16")
+digits.add_argument("--beam", type=int, help="tune with this beam width instead of exhaustive search")
 runtime = commands.add_parser("runtime", help="offline MNIST training loop checks (4E–4H)")
 runtime.add_argument("lab", nargs="?", choices=["4E", "4F", "4G", "4H"])
 dbg = commands.add_parser("dbg", help="print locals at a source line using ocamldebug")
@@ -122,7 +122,13 @@ if args.command == "runtime":
 if args.command == "mnist":
     sys.dont_write_bytecode = True
     from train import main
-    main(root, args.mode, args.schedule)
+    if args.beam is not None and (args.mode != 'tune' or args.beam < 1):
+        parser.error('--beam requires tune and a positive width')
+    if args.mode == 'tune' and args.schedule:
+        parser.error('tune chooses the schedule; omit --schedule')
+    if args.schedule and not re.fullmatch(r'base|greedy|tiled|blocked|[1-9]\d*x[1-9]\d*', args.schedule):
+        parser.error('expected base, greedy, tiled, blocked or HxW')
+    main(root, args.mode, args.schedule or 'base', args.beam)
     raise SystemExit(0)
 
 if args.command == "list":

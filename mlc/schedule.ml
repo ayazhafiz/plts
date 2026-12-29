@@ -113,10 +113,9 @@ let split (k : kernel) ~(axis : int) ~factor:(f : int) : kernel =
     expr = map_expr split_view k.expr;
   }
 
-let tile (k : kernel) : kernel =
-  (* tile [i; j; k] into [io; jo; k; ii; jj] with 2x4 output tile *)
-  let k = split k ~axis:0 ~factor:2 in
-  let k = split k ~axis:2 ~factor:4 in
+let tile ?(height = 2) ?(width = 4) (k : kernel) : kernel =
+  let k = split k ~axis:0 ~factor:height in
+  let k = split k ~axis:2 ~factor:width in
   (* [io ii jo jj k] -> [io jo k ii jj] *)
   permute k [ 0; 2; 4; 1; 3 ]
 
@@ -147,14 +146,16 @@ let emit_block ~base (k : kernel) =
   Buffer.contents buf
 
 (* Driver supplied by the workbook. Keep the baseline independent of all labs. *)
-type strategy = Base | Greedy | Tiled | Blocked
+type strategy = Base | Greedy | Tiled | Blocked of int * int
 
 let transform strategy k =
+  let height, width = match strategy with Blocked (h, w) -> (h, w) | _ -> (2, 4) in
+  if height <= 0 || width <= 0 then invalid_arg "nonpositive tile";
   match (strategy, k.mode, k.expr, k.iter_axes) with
   | Base, _, _, _ -> k
-  | (Tiled | Blocked), Accumulate, Mul (Load _, Load _), [ m; n; _ ]
-    when m mod 2 = 0 && n mod 4 = 0 ->
-      tile k
+  | (Tiled | Blocked _), Accumulate, Mul (Load _, Load _), [ m; n; _ ]
+    when m mod height = 0 && n mod width = 0 ->
+      tile ~height ~width k
   | _ ->
       let axes = order k in
       if not (legal k axes) then invalid_arg "schedule reversed a reduction";
@@ -167,7 +168,7 @@ let compile strategy g =
   let _, program, plan = Loops.plan ~schedule g in
   let block ~base k =
     match (strategy, k.mode, k.expr, k.iter_axes) with
-    | Blocked, Accumulate, Mul (Load _, Load _), [ _; _; _; 2; 4 ] ->
+    | Blocked _, Accumulate, Mul (Load _, Load _), [ _; _; _; _; _ ] ->
         Some (emit_block ~base k)
     | _ -> None
   in

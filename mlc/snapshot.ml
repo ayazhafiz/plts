@@ -107,7 +107,7 @@ let render source =
       | "# +base -print" -> String.trim (Schedule.compile Base shared)
       | "# +greedy -print" -> String.trim (Schedule.compile Greedy shared)
       | "# +tiled -print" -> String.trim (Schedule.compile Tiled shared)
-      | "# +blocked -print" -> String.trim (Schedule.compile Blocked shared)
+      | "# +blocked -print" -> String.trim (Schedule.compile (Blocked (2, 4)) shared)
       | "# +loop_c -print" ->
           let p = Lazy.force loops in
           let plan = List.mapi (fun i s -> s.Loops.write,i) (Loops.steps p) in
