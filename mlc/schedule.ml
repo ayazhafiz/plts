@@ -32,7 +32,44 @@ let permute (k : kernel) (order : int list) : kernel =
   { k with dst = permute_view k.dst; iter_axes; expr = permute_expr k.expr }
 
 (* 5B. Assume a valid permutation. Keep the order of reduction axes. *)
-let legal (_k : kernel) (_order : int list) : bool = failwith "5B: legal"
+let legal (k : kernel) (order : int list) : bool =
+  (* A schedule is legal if we don't permute any axes that are accumulators. Why?
+     Consider X ~ [2; 3] = [a b c d e f], Sum_to C ~ []
+     iter_axes = [2; 3]
+     X strides = [3; 1]
+     C strides = [0_1; 0_2]
+
+     for (i = 0; i < 2; ++i) for (j = 0; j < 3; ++i) c[0] += x[i*3 + j]
+     => c[0] = a + b + c + d + e + f
+
+     if we instead use
+     iter_axes = [3; 2]
+     X strides = [1; 3]
+     C strides = [0_2; 0_1]
+
+     for (i = 0; i < 3; ++i) for (j = 0; j < 2; ++j) c[0] += x[i + j*3]
+     => c[0] = a + d + b + e + c + f
+
+     We cannot do this, because the order of FP additions has changed, which can
+     lead to a different result.
+     Note that the way to avoid this is to avoid changing the relative order of
+     the axes that accumulate. So we must keep the relative order (0_1, 0_2).
+   *)
+  match k.mode with
+  | Store -> true (* overwrites always ok *)
+  | Accumulate ->
+      let strides = k.dst.strides in
+      let req_order =
+        List.filter_map
+          (fun (i, n) -> if n == 0 then Some i else None)
+          (List.combine (List.init (List.length strides) Fun.id) strides)
+      in
+      let proposed_order =
+        List.filter_map
+          (fun i -> if List.nth strides i = 0 then Some i else None)
+          order
+      in
+      req_order = proposed_order
 
 (* 5C. Return (movement in elements, reduction penalty). Return the chosen
    order outermost first. On a tie put the larger original index inside. *)
