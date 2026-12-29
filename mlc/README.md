@@ -1,5 +1,7 @@
 # Compiling a training step
 
+[Chapter 5](book/5.md) schedules the same MNIST program. Start in [schedule.ml](schedule.ml) with `./mlc/run test 5A`. The original compiler stays available as `base`. After 5C, compare with `./mlc/run mnist bench --schedule greedy`. Use `c`, `asm` or `train` instead of `bench` to inspect or train. The later schedules are `tiled` and `blocked`.
+
 After [Chapter 3](book/3.md), start [Chapter 4](book/4.md) with `./mlc/run mnist preview` and `./mlc/run test 4A`. The model lives in [digits.ml](digits.ml). Once you implement it, `./mlc/run mnist train` compiles a full step once and runs it across MNIST. Python 3 handles data and measurement; the generated C computes the updates.
 
 Read [Chapter 0](book/0.md), [Chapter 1](book/1.md) or [Chapter 2](book/2.md) in the shared course reader or directly here on GitHub. The reader uses the Markdown in `mlc/book/` on `ml-compiler-course`. You only need to run the labs locally.

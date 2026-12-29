@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import math
 import random
+import statistics
 import subprocess
 import tempfile
 import time
@@ -43,7 +44,58 @@ def dataset(cache, split):
     return images[16:], labels[8:]
 
 
-def main(root, mode):
+def generate(root, schedule):
+    result = subprocess.run(['dune', 'exec', 'mlc/mnist.exe', '--', schedule], cwd=root,
+                            check=False, stdout=subprocess.PIPE, text=True)
+    if result.returncode:
+        raise SystemExit(result.returncode)
+    return result.stdout.split('\n', 1)
+
+
+CC = ['cc', '-std=c99', '-O2', '-ffp-contract=off', '-fPIC', '-x', 'c', '-']
+
+
+def native(code):
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp) / 'model.so'
+        subprocess.run([*CC, '-shared', '-o', lib], input=code, text=True, check=True)
+        run = ct.CDLL(str(lib)).run
+        run.argtypes = [ct.POINTER(ct.POINTER(ct.c_float))] * 2
+        run.restype = None
+        return run
+
+
+def benchmark(schedule, base, selected, batch, inputs, outputs, buffers):
+    # Warm both kernels on identical inputs. Don't let a missed store inherit base's result.
+    base(inputs, outputs)
+    expected = [bytes(buf) for buf in buffers]
+    for buf in buffers:
+        ct.memset(buf, 0xff, ct.sizeof(buf))
+    selected(inputs, outputs)
+    for name, buf, ref in zip(('loss', 'scores', 'W', 'b', 'V', 'c'), buffers, expected, strict=True):
+        if bytes(buf) != ref:
+            raise SystemExit(f'{schedule}: {name} differs from base')
+    if not math.isfinite(buffers[0][0]):
+        raise SystemExit('Nonfinite loss')
+
+    runs = (base, selected)
+    rates = ([], [])
+    repeats = 10
+    for trial in range(10):
+        for i in ((0, 1) if trial % 2 == 0 else (1, 0)):
+            run = runs[i]
+            before = time.perf_counter()
+            for _ in range(repeats):
+                run(inputs, outputs)
+            elapsed = time.perf_counter() - before
+            rates[i].append(batch * repeats / elapsed)
+    baseline, candidate = map(statistics.median, rates)
+    print('All six outputs match byte for byte.')
+    print(f'Median native images/s: base={baseline:.0f} selected({schedule})={candidate:.0f} '
+          f'speedup={candidate/baseline:.2f}x')
+
+
+def main(root, mode, schedule='base'):
     cache = root / '_build' / 'mnist'
     cache.mkdir(parents=True, exist_ok=True)
     if mode == 'preview':
@@ -54,13 +106,12 @@ def main(root, mode):
         print('Labels:', *labels[:3])
         return
 
-    result = subprocess.run(['dune', 'exec', 'mlc/mnist.exe'], cwd=root, check=False,
-                            stdout=subprocess.PIPE, text=True)
-    if result.returncode:
-        raise SystemExit(result.returncode)
-    header, code = result.stdout.split('\n', 1)
+    header, code = generate(root, schedule)
     if mode == 'c':
         print(code, end='')
+        return
+    if mode == 'asm':
+        subprocess.run([*CC, '-S', '-o', '-'], input=code, text=True, check=True)
         return
     batch, pixels, hidden, classes, rate = header.split()
     batch, pixels, hidden, classes = map(int, (batch, pixels, hidden, classes))
@@ -68,14 +119,7 @@ def main(root, mode):
         raise SystemExit('Expected 784 pixels, 10 classes and complete batches')
     print(f'MNIST v1: {pixels} → {hidden} → {classes}, batch={batch}, SGD={rate}, seed=411')
     print('Generated C:', hashlib.sha256(code.encode()).hexdigest()[:16], flush=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        lib = Path(tmp) / 'model.so'
-        subprocess.run(['cc', '-std=c99', '-O2', '-ffp-contract=off', '-shared', '-fPIC',
-                        '-x', 'c', '-', '-o', lib], input=code, text=True, check=True)
-        run = ct.CDLL(str(lib)).run
-        run.argtypes = [ct.POINTER(ct.POINTER(ct.c_float))] * 2
-        run.restype = None
-
+    run = native(code)
     rng = random.Random(411)
 
     def floats(n):
@@ -117,17 +161,29 @@ def main(root, mode):
 
     train = dataset(cache, 'train')
 
+    def prepare(data, start):
+        images, labels = data
+        x, y = floats(batch * pixels), floats(batch * classes)
+        x[:] = [p / 255 for p in images[start*pixels:(start+batch)*pixels]]
+        targets = labels[start:start+batch]
+        for i, digit in enumerate(targets):
+            y[i*classes + digit] = 1
+        return pointers(x, y, *params), targets
+
+    if mode == 'bench':
+        base_header, base_code = generate(root, 'base')
+        if base_header != header:
+            raise SystemExit('Model metadata differs from base')
+        inputs, _ = prepare(train, 0)
+        buffers = [loss, scores, *spare]
+        benchmark(schedule, native(base_code), run, batch, inputs, pointers(*buffers), buffers)
+        return
+
     def measure(name, data, starts, update):
         nonlocal params, spare
-        images, labels = data
         elapsed = total = correct = 0
         for start in starts:
-            x, y = floats(batch * pixels), floats(batch * classes)
-            x[:] = [p / 255 for p in images[start*pixels:(start+batch)*pixels]]
-            targets = labels[start:start+batch]
-            for i, digit in enumerate(targets):
-                y[i*classes + digit] = 1
-            inputs = pointers(x, y, *params)
+            inputs, targets = prepare(data, start)
             outputs = pointers(loss, scores, *spare)
             before = time.perf_counter()
             run(inputs, outputs)

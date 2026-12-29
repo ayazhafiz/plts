@@ -159,7 +159,8 @@ let steps ({ kernels; _ } : program) : step list =
     (function k -> { write = k.dst.base; reads = get_reads k.expr })
     kernels
 
-let emit ~(plan : (tag * int) list) ({ kernels; outputs } : program) : string =
+let emit ?(block = fun ~base:_ _ -> None) ~(plan : (tag * int) list)
+    ({ kernels; outputs } : program) : string =
   let open Printf in
   let base = function
     | `Slot i -> sprintf "in[%d]" i
@@ -207,8 +208,11 @@ let emit ~(plan : (tag * int) list) ({ kernels; outputs } : program) : string =
   |> List.iter (fun (name, size) -> line 1 "float %s[%d];" name size);
   List.iter
     (fun k ->
-      if k.mode = Accumulate then store k.dst_shape (base k.dst.base) "0";
-      loop k.iter_axes (view k.dst) k.mode (expr k.expr))
+      match block ~base k with
+      | Some body -> line 1 "{\n%s\n  }" body
+      | None ->
+          if k.mode = Accumulate then store k.dst_shape (base k.dst.base) "0";
+          loop k.iter_axes (view k.dst) k.mode (expr k.expr))
     kernels;
   List.iteri
     (fun i (shape, src) -> store shape (sprintf "out[%d]" i) (view src))
@@ -309,9 +313,9 @@ let allocate ~(size : tag -> int) (lives : lifetime list) : (tag * int) list =
   in
   List.map get_or_reserve lives
 
-let plan g =
+let plan ?(schedule = Fun.id) g =
   let raw = lower g in
-  let program = fuse raw in
+  let program = schedule (fuse raw) in
   let outputs = List.map (fun (_, v) -> v.base) program.outputs in
   let ranges = lifetimes ~outputs (steps program) in
   let buffers = allocate ~size:(fun id -> numel (g.shape id)) ranges in

@@ -4,6 +4,19 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 
 <Progress />
 
+## Chapter 5 · Scheduling
+
+[Follow a single multiply through three loop orders](./5.md). Keep the Chapter 4 model fixed. Write the scheduling passes in `mlc/schedule.ml` and measure the native result on your CPU.
+
+| Lab | What you'll learn |
+| --- | --- |
+| [5A · Permute](./5.md#5a) | How to change execution order without moving data |
+| [5B · Legality](./5.md#5b) | Which additions must stay in order? |
+| [5C · Choose an order](./5.md#5c) | How to rank legal schedules using strides |
+| [5D · Measure](./5.md#5d) | How to compare machine code and throughput |
+| [5E · Tile](./5.md#5e) | How to reuse inputs across a rectangle of outputs |
+| [5F · Register blocking](./5.md#5f) | How to keep partial sums close to the arithmetic |
+
 ## Chapter 4 · Training on MNIST
 
 [Start with three real digits](./4.md). Write the model once in `mlc/digits.ml`. We'll use that same program to compare compiler changes. Run `./mlc/run mnist preview` from the PLTS root.

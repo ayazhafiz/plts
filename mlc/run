@@ -27,8 +27,10 @@ Only update writes snapshots. File paths are relative to your current directory.
 )
 commands = parser.add_subparsers(dest="command", required=True)
 commands.add_parser("list", help="list labs and case numbers")
-digits = commands.add_parser("mnist", help="inspect digits, print C or train the Chapter 4 model")
-digits.add_argument("mode", choices=["preview", "c", "overfit", "train", "test", "student"])
+digits = commands.add_parser("mnist", help="inspect, benchmark or train the MNIST model")
+digits.add_argument("mode", choices=["preview", "c", "asm", "bench", "overfit", "train", "test", "student"])
+digits.add_argument("--schedule", choices=["base", "greedy", "tiled", "blocked"], default="base",
+                    help="loop schedule (default: base)")
 runtime = commands.add_parser("runtime", help="offline MNIST training loop checks (4E–4H)")
 runtime.add_argument("lab", nargs="?", choices=["4E", "4F", "4G", "4H"])
 dbg = commands.add_parser("dbg", help="print locals at a source line using ocamldebug")
@@ -120,7 +122,7 @@ if args.command == "runtime":
 if args.command == "mnist":
     sys.dont_write_bytecode = True
     from train import main
-    main(root, args.mode)
+    main(root, args.mode, args.schedule)
     raise SystemExit(0)
 
 if args.command == "list":

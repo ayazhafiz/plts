@@ -57,7 +57,7 @@ let step model ~lr =
   let l = loss model p in
   l :: p :: update model ~lr l
 
-let compile model ~lr =
+let compile ?(schedule = Schedule.Base) model ~lr =
   let inputs = shapes model in
   let roots = step model ~lr in
   let expected =
@@ -71,5 +71,4 @@ let compile model ~lr =
   in
   ignore (check roots);
   let g = check (Scalar.cse (Scalar.simplify roots)) in
-  let _, program, plan = Loops.plan g in
-  Loops.emit ~plan program
+  Schedule.compile schedule g

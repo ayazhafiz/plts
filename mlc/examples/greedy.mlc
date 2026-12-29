@@ -1,0 +1,44 @@
+# +shapes -print
+# +base -print
+# +greedy -print
+input x [2,3]
+input w [3,4]
+let z = x @ w
+return z
+
+> +shapes -print
+> 3 nodes
+> s0 : [2,3] = input x
+> s1 : [3,4] = input w
+> n2 : [2,4] = s0 @ s1
+> return z=n2
+
+> +base -print
+> void run(const float *const *in, float *const *out) {
+>   float n0[8];
+>   for (int i0 = 0; i0 < 2; ++i0)
+>     for (int i1 = 0; i1 < 4; ++i1)
+>       n0[i0*4 + i1*1] = 0;
+>   for (int i0 = 0; i0 < 2; ++i0)
+>     for (int i1 = 0; i1 < 4; ++i1)
+>       for (int i2 = 0; i2 < 3; ++i2)
+>         n0[i0*4 + i1*1 + i2*0] += (in[0][i0*3 + i1*0 + i2*1] * in[1][i0*0 + i1*1 + i2*4]);
+>   for (int i0 = 0; i0 < 2; ++i0)
+>     for (int i1 = 0; i1 < 4; ++i1)
+>       out[0][i0*4 + i1*1] = n0[i0*4 + i1*1];
+> }
+
+> +greedy -print
+> void run(const float *const *in, float *const *out) {
+>   float n0[8];
+>   for (int i0 = 0; i0 < 2; ++i0)
+>     for (int i1 = 0; i1 < 4; ++i1)
+>       n0[i0*4 + i1*1] = 0;
+>   for (int i0 = 0; i0 < 2; ++i0)
+>     for (int i1 = 0; i1 < 3; ++i1)
+>       for (int i2 = 0; i2 < 4; ++i2)
+>         n0[i0*4 + i1*0 + i2*1] += (in[0][i0*3 + i1*1 + i2*0] * in[1][i0*0 + i1*4 + i2*1]);
+>   for (int i0 = 0; i0 < 2; ++i0)
+>     for (int i1 = 0; i1 < 4; ++i1)
+>       out[0][i0*4 + i1*1] = n0[i0*4 + i1*1];
+> }
