@@ -54,7 +54,7 @@ def main(root, mode):
         print('Labels:', *labels[:3])
         return
 
-    result = subprocess.run(['dune', 'exec', 'mlc/mnist.exe'], cwd=root,
+    result = subprocess.run(['dune', 'exec', 'mlc/mnist.exe'], cwd=root, check=False,
                             stdout=subprocess.PIPE, text=True)
     if result.returncode:
         raise SystemExit(result.returncode)

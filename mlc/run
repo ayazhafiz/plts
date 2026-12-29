@@ -4,12 +4,11 @@
 import argparse
 import linecache
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
-
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(
@@ -105,13 +104,13 @@ def report(output):
 def run(exe, *argv):
     command = ["dune", "exec", f"mlc/{exe}.exe", "--", *argv]
     if exe == "check" and argv[0] == "test" and not args.verbose:
-        result = subprocess.run(command + ["--color=never", "--show-errors"], cwd=root,
+        result = subprocess.run(command + ["--color=never", "--show-errors"], cwd=root, check=False,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         report(result.stdout)
         return result.returncode
     if exe == "check":
         command.append("--color=always" if color else "--color=never")
-    return subprocess.run(command, cwd=root).returncode
+    return subprocess.run(command, cwd=root, check=False).returncode
 
 
 if args.command == "runtime":
@@ -135,7 +134,7 @@ if args.command == "dbg":
         parser.error("use file:line and a positive visit number")
     if not all(re.fullmatch(r"[a-z_][\w']*", name) for name in args.names):
         parser.error("give local names separated by spaces")
-    build = subprocess.run(["dune", "build", "mlc/check.bc"], cwd=root)
+    build = subprocess.run(["dune", "build", "mlc/check.bc"], cwd=root, check=False)
     if build.returncode:
         raise SystemExit(build.returncode)
     target = Path("_build/default/mlc")
@@ -148,7 +147,7 @@ if args.command == "dbg":
                "test", args.lab, str(args.case), "--color=never"]
     script = f"break @ {module} {loc[2]}\n" + "run\n" * args.n
     script += f"print {' '.join(args.names)}\nquit\ny\n"
-    result = subprocess.run(command, cwd=root, input=script, text=True,
+    result = subprocess.run(command, cwd=root, input=script, text=True, check=False,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     hits = result.stdout.split("Breakpoint: 1\n")
     if len(hits) != args.n + 1:

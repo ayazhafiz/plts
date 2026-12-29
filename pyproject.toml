@@ -1,0 +1,14 @@
+[project]
+name = "plts"
+version = "0.0.0"
+requires-python = ">=3.10"
+
+[dependency-groups]
+dev = ["ruff", "ty", "uv"]
+
+[tool.ruff]
+line-length = 100
+extend-include = ["mlc/run"]
+
+[tool.ruff.format]
+quote-style = "preserve"

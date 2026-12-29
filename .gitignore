@@ -1,4 +1,7 @@
 _build/
+.venv/
+__pycache__/
+.ruff_cache/
 .merlin
 *.real
 **/*/js/*.js
