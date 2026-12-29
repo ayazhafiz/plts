@@ -4,6 +4,17 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 
 <Progress />
 
+## Chapter 4 · Training on MNIST
+
+[Start with three real digits](./4.md). Write the model once in `mlc/digits.ml`. We'll use that same program to compare compiler changes. Run `./mlc/run mnist preview` from the PLTS root.
+
+| Lab | What you'll learn |
+| --- | --- |
+| [4A · Scores](./4.md#4a) | How 784 pixels become a choice between ten digits |
+| [4B · Loss](./4.md#4b) | Why two equally accurate predictions can train differently |
+| [4C · Updates](./4.md#4c) | How to tell whether the compiled network can learn one batch |
+| [4D · Baseline](./4.md#4d) | How to measure generalization and native throughput separately |
+
 ## Chapter 3 · Loops and storage
 
 [Follow one hidden activation](./3.md) from prediction to backpropagation. Open `mlc/loops.ml` and run `./mlc/run test 3A` from the PLTS root.

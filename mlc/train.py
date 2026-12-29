@@ -1,0 +1,128 @@
+"""MNIST I/O and measurement. Only the compiled run function updates parameters."""
+
+import ctypes as ct
+import gzip
+import hashlib
+import math
+import random
+import subprocess
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+
+def dataset(cache, split):
+    hashes = {
+        'train': ('440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609',
+                  '3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c'),
+        't10k': ('8d422c7b0a1c1c79245a5bcf07fe86e33eeafee792b84584aec276f5a2dbc4e6',
+                 'f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6'),
+    }
+
+    def read(name, digest, header):
+        path = cache / f'{split}-{name}-ubyte.gz'
+        if path.exists():
+            data = path.read_bytes()
+        else:
+            url = f'https://storage.googleapis.com/cvdf-datasets/mnist/{path.name}'
+            with urllib.request.urlopen(url, timeout=60) as response:
+                data = response.read()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise SystemExit(f'MNIST checksum mismatch; remove {path} if cached and retry')
+        if not path.exists():
+            path.write_bytes(data)
+        return gzip.decompress(data)[header:]
+
+    images, labels = hashes[split]
+    return read('images-idx3', images, 16), read('labels-idx1', labels, 8)
+
+
+def main(root, mode):
+    cache = root / '_build' / 'mnist'
+    cache.mkdir(parents=True, exist_ok=True)
+    if mode == 'preview':
+        images, labels = dataset(cache, 'train')
+        for row in range(28):
+            print('  '.join(''.join(' .:-=+*#%@'[images[i*784 + row*28 + j]*9//255]
+                                    for j in range(28)) for i in range(3)))
+        print('Labels:', *labels[:3])
+        return
+
+    result = subprocess.run(['dune', 'exec', 'mlc/mnist.exe'], cwd=root,
+                            stdout=subprocess.PIPE, text=True)
+    if result.returncode:
+        raise SystemExit(result.returncode)
+    header, code = result.stdout.split('\n', 1)
+    if mode == 'c':
+        print(code, end='')
+        return
+    batch, pixels, hidden, classes, rate = header.split()
+    batch, pixels, hidden, classes = map(int, (batch, pixels, hidden, classes))
+    if pixels != 784 or classes != 10 or 5000 % batch:
+        raise SystemExit('Expected 784 pixels, 10 classes and complete batches')
+    print(f'MNIST v1: {pixels} → {hidden} → {classes}, batch={batch}, SGD={rate}, seed=411')
+    print('Generated C:', hashlib.sha256(code.encode()).hexdigest()[:16], flush=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        lib = Path(tmp) / 'model.so'
+        subprocess.run(['cc', '-std=c99', '-O2', '-ffp-contract=off', '-shared', '-fPIC',
+                        '-x', 'c', '-', '-o', lib], input=code, text=True, check=True)
+        run = ct.CDLL(str(lib)).run
+        run.argtypes = [ct.POINTER(ct.POINTER(ct.c_float))] * 2
+        run.restype = None
+
+    rng = random.Random(411)
+
+    def floats(n):
+        return (ct.c_float * n)()
+
+    def weights(rows, cols):
+        limit = math.sqrt(6 / rows)
+        values = floats(rows * cols)
+        values[:] = [rng.uniform(-limit, limit) for _ in values]
+        return values
+
+    params = [weights(pixels, hidden), floats(hidden), weights(hidden, classes), floats(classes)]
+    spare = [floats(len(p)) for p in params]
+    loss, scores = floats(1), floats(batch * classes)
+    pointers = ct.POINTER(ct.c_float) * 6
+    train = dataset(cache, 'train')
+
+    def measure(name, data, starts, update):
+        nonlocal params, spare
+        images, labels = data
+        elapsed = total = correct = 0
+        for start in starts:
+            x, y = floats(batch * pixels), floats(batch * classes)
+            x[:] = [p / 255 for p in images[start*pixels:(start+batch)*pixels]]
+            targets = labels[start:start+batch]
+            for i, digit in enumerate(targets):
+                y[i*classes + digit] = 1
+            inputs = pointers(x, y, *params)
+            outputs = pointers(loss, scores, *spare)
+            before = time.perf_counter()
+            run(inputs, outputs)
+            elapsed += time.perf_counter() - before
+            if not math.isfinite(loss[0]):
+                raise SystemExit(f'Nonfinite loss at {name}, image {start}')
+            total += loss[0]
+            for i, digit in enumerate(targets):
+                row = scores[i*classes:(i+1)*classes]
+                correct += row.index(max(row)) == digit
+            if update:
+                params, spare = spare, params
+        count = batch * len(starts)
+        print(f'{name:15} loss={total/len(starts):.6f} accuracy={correct/count:.2%} '
+              f'native={elapsed:.3f}s {count/elapsed:.0f} images/s', flush=True)
+
+    if mode == 'overfit':
+        measure('before', train, [0], False)
+        measure('100 updates', train, [0]*100, True)
+        measure('after', train, [0], False)
+        return
+    validation = range(55000, 60000, batch)
+    measure('before', train, validation, False)
+    measure('train', train, range(0, 55000, batch), True)
+    measure('validation', train, validation, False)
+    if mode == 'test':
+        measure('test', dataset(cache, 't10k'), range(0, 10000, batch), False)

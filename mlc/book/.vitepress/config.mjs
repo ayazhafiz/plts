@@ -13,6 +13,7 @@ export default defineConfig({
         { text: '1 · Compiling gradients', link: '/1' },
         { text: '2 · Tensor programs', link: '/2' },
         { text: '3 · Loops and storage', link: '/3' },
+        { text: '4 · Training on MNIST', link: '/4' },
         { text: 'Office hours & review', link: '/review' }
       ] }
     ]

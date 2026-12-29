@@ -1,5 +1,7 @@
 # Compiling a training step
 
+After [Chapter 3](book/3.md), start [Chapter 4](book/4.md) with `./mlc/run mnist preview` and `./mlc/run test 4A`. The model lives in [digits.ml](digits.ml). Once you implement it, `./mlc/run mnist train` compiles a full step once and runs it across MNIST. Python 3 handles data and measurement; the generated C computes the updates.
+
 Read [Chapter 0](book/0.md), [Chapter 1](book/1.md) or [Chapter 2](book/2.md) in the shared course reader or directly here on GitHub. The reader uses the Markdown in `mlc/book/` on `ml-compiler-course`. You only need to run the labs locally.
 
 From the PLTS root, run `./mlc/run check 2B` with your lab ID to test the lab and compare every snapshot. For tests alone use `./mlc/run test 2B`. The Python 3 runner wraps the same Dune commands as the book. Run `./mlc/run --help` for examples.

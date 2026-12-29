@@ -308,3 +308,11 @@ let allocate ~(size : tag -> int) (lives : lifetime list) : (tag * int) list =
     (life.value, buf_id)
   in
   List.map get_or_reserve lives
+
+let plan g =
+  let raw = lower g in
+  let program = fuse raw in
+  let outputs = List.map (fun (_, v) -> v.base) program.outputs in
+  let ranges = lifetimes ~outputs (steps program) in
+  let buffers = allocate ~size:(fun id -> numel (g.shape id)) ranges in
+  (List.length raw.kernels, program, buffers)

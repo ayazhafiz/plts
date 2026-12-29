@@ -174,4 +174,5 @@ let () =
       ("0E", backward);
       case "0F" update;
       case "XOR" xor;
-    ] @ Scalar_checks.cases @ Tensor_checks.cases xor_fixture @ Loop_checks.cases xor_fixture)
+    ] @ Scalar_checks.cases @ Tensor_checks.cases xor_fixture @ Loop_checks.cases xor_fixture
+      @ Digit_checks.cases)

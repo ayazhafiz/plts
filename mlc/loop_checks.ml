@@ -195,21 +195,13 @@ let reductions =
   ]
 
 let planned g =
-  let outputs = List.map (fun e -> (view g e).base) g.roots in
-  let raw = lower g in
-  let optimized = fuse raw in
-  let schedule = steps optimized in
-  let ranges = lifetimes ~outputs schedule in
-  let size id = numel (g.shape id) in
-  let plan = allocate ~size ranges in
+  let before, optimized, plan = Loops.plan g in
+  let after = List.length optimized.kernels in
   let unique = List.sort_uniq Int.compare (List.map snd plan) in
-  observe "3G  %d → %d kernels, %d buffers\n"
-    (List.length (steps raw))
-    (List.length schedule) (List.length unique);
-  yes "XOR eliminates at least one store"
-    (List.length schedule < List.length (steps raw));
+  observe "3G  %d → %d kernels, %d buffers\n" before after (List.length unique);
+  yes "XOR eliminates at least one store" (after < before);
   yes "XOR reuses at least one buffer"
-    (List.length unique < List.length schedule);
+    (List.length unique < after);
   inspect optimized plan
 
 let reuse =

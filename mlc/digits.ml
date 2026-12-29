@@ -1,0 +1,47 @@
+(* The source program. Build expressions with Scalar and Tensor, not OCaml arrays.
+   Slots are X, Y, W, b, V, c. The tests also use a miniature network. *)
+type model = { batch : int; pixels : int; hidden : int; classes : int }
+
+let mnist = { batch = 50; pixels = 784; hidden = 32; classes = 10 }
+let lr = 0.05
+
+let shapes { batch; pixels; hidden; classes } =
+  [| [batch; pixels]; [batch; classes]; [pixels; hidden]; [1; hidden];
+     [hidden; classes]; [1; classes] |]
+
+let x = Scalar.input 0
+let y = Scalar.input 1
+let w = Scalar.input 2
+let b = Scalar.input 3
+let v = Scalar.input 4
+let c = Scalar.input 5
+let params = [w; b; v; c]
+
+let scores (_ : model) : Scalar.expr = failwith "4A: scores"
+
+(* 4B: take a score matrix and read the targets from y. *)
+let loss (_ : model) (_ : Scalar.expr) : Scalar.expr = failwith "4B: loss"
+
+(* 4C: return the four new parameter expressions, in params order. *)
+let update (_ : model) ~lr:(_ : float) (_ : Scalar.expr) : Scalar.expr list =
+  failwith "4C: update"
+
+let step model ~lr =
+  let p = scores model in
+  let l = loss model p in
+  l :: p :: update model ~lr l
+
+let compile model ~lr =
+  let inputs = shapes model in
+  let roots = step model ~lr in
+  let expected = [] :: inputs.(1) :: List.map (fun p -> inputs.(p)) [2;3;4;5] in
+  let check roots =
+    let g = Tensor.check inputs roots in
+    if List.map (fun (e : Scalar.expr) -> g.shape e.id) roots <> expected then
+      invalid_arg "expected scalar loss, scores, W', b', V', c'";
+    g
+  in
+  ignore (check roots);
+  let g = check (Scalar.cse (Scalar.simplify roots)) in
+  let _, program, plan = Loops.plan g in
+  Loops.emit ~plan program
