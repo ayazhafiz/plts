@@ -2,7 +2,34 @@ open Loops
 
 (* 5A. order[new position] = old axis. This is a mechanical rewrite; 5B
    decides whether the new traversal preserves the arithmetic. *)
-let permute (_k : kernel) (_order : int list) : kernel = failwith "5A: permute"
+
+module IntSet = Set.Make (struct
+  type t = int
+
+  let compare = compare
+end)
+
+let permute (k : kernel) (order : int list) : kernel =
+  let permute_list a =
+    if List.length a <> List.length order then invalid_arg "wrong length";
+    if List.exists (fun i -> i < 0) order then invalid_arg "negatives";
+    if List.exists (fun i -> i >= List.length a) order then invalid_arg "OOB";
+    if IntSet.cardinal (IntSet.of_list order) <> List.length order then
+      invalid_arg "duplicates";
+    List.map (List.nth a) order
+  in
+  let permute_view (v : view) = { v with strides = permute_list v.strides } in
+  let rec permute_expr e =
+    match e with
+    | Load v -> Load (permute_view v)
+    | Const f -> Const f
+    | Add (m, n) -> Add (permute_expr m, permute_expr n)
+    | Mul (m, n) -> Mul (permute_expr m, permute_expr n)
+    | Relu m -> Relu (permute_expr m)
+    | Positive m -> Positive (permute_expr m)
+  in
+  let iter_axes = permute_list k.iter_axes in
+  { k with dst = permute_view k.dst; iter_axes; expr = permute_expr k.expr }
 
 (* 5B. Assume a valid permutation. Keep the order of reduction axes. *)
 let legal (_k : kernel) (_order : int list) : bool = failwith "5B: legal"
@@ -31,14 +58,17 @@ let transform strategy k =
   match (strategy, k.mode, k.expr, k.iter_axes) with
   | Base, _, _, _ -> k
   | (Tiled | Blocked), Accumulate, Mul (Load _, Load _), [ m; n; _ ]
-    when m mod 2 = 0 && n mod 4 = 0 -> tile k
+    when m mod 2 = 0 && n mod 4 = 0 ->
+      tile k
   | _ ->
       let axes = order k in
       if not (legal k axes) then invalid_arg "schedule reversed a reduction";
       permute k axes
 
 let compile strategy g =
-  let schedule p = { p with kernels = List.map (transform strategy) p.kernels } in
+  let schedule p =
+    { p with kernels = List.map (transform strategy) p.kernels }
+  in
   let _, program, plan = Loops.plan ~schedule g in
   let block ~base k =
     match (strategy, k.mode, k.expr, k.iter_axes) with
