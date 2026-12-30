@@ -70,13 +70,14 @@ let lower ?(symbolic = false) (g : checked) : program =
   let lower_expr (e : Scalar.expr) : view * kernel option =
     let dst_shape = g.shape e.id in
     (* dense, materialized view *)
-    let dst = { base = e.id; strides = strides dst_shape } in
+    let result = { base = e.id; strides = strides dst_shape } in
     let materialize expr =
-      Some { dst; dst_shape; iter_axes = dst_shape; expr; mode = Store }
+      Some
+        { dst = result; dst_shape; iter_axes = dst_shape; expr; mode = Store }
     in
     let view_result_as, kernel =
       match e.op with
-      | Slot _ -> (dst, None)
+      | Slot _ -> (result, None)
       | Permute (x, order) ->
           let v = view x in
           ({ v with strides = List.map (List.nth v.strides) order }, None)
@@ -96,9 +97,9 @@ let lower ?(symbolic = false) (g : checked) : program =
             broadcast_strides ~small ~strides:small_view.strides ~large:dst
           in
           ({ small_view with strides }, None)
-      | Const f -> (dst, materialize (Const f))
-      | Add (m, n) -> (dst, materialize (Add (load m, load n)))
-      | Mul (m, n) -> (dst, materialize (Mul (load m, load n)))
+      | Const f -> (result, materialize (Const f))
+      | Add (m, n) -> (result, materialize (Add (load m, load n)))
+      | Mul (m, n) -> (result, materialize (Mul (load m, load n)))
       | Matmul (a, b) ->
           (*
             a ~ [m x n], b ~ [n x o]
@@ -115,7 +116,7 @@ let lower ?(symbolic = false) (g : checked) : program =
             | _ -> failwith "not supported"
           in
           let iter_axes = [ m; o; n ] in
-          let dst = { dst with strides = [ o; 1; 0 ] } in
+          let dst = { result with strides = [ o; 1; 0 ] } in
           let a = view a and b = view b in
           let a =
             match a.strides with
@@ -129,15 +130,15 @@ let lower ?(symbolic = false) (g : checked) : program =
           in
           let expr = Mul (Load a, Load b) in
           (dst, Some { dst; dst_shape; iter_axes; expr; mode = Accumulate })
-      | Relu m -> (dst, materialize (Relu (load m)))
-      | Positive m -> (dst, materialize (Positive (load m)))
+      | Relu m -> (result, materialize (Relu (load m)))
+      | Positive m -> (result, materialize (Positive (load m)))
       | Sum_to (m, _) ->
           let iter_axes = g.shape m.id in
           let strides =
-            broadcast_strides ~small:dst_shape ~strides:dst.strides
+            broadcast_strides ~small:dst_shape ~strides:result.strides
               ~large:iter_axes
           in
-          let dst = { dst with strides } in
+          let dst = { result with strides } in
           ( dst,
             Some { dst; dst_shape; iter_axes; expr = load m; mode = Accumulate }
           )
@@ -153,9 +154,9 @@ let lower ?(symbolic = false) (g : checked) : program =
             let expr = Load v in
             (* write in row-major order from the source *)
             let iter_axes = src_shape in
-            let dst = { dst with strides = strides src_shape } in
+            let dst = { result with strides = strides src_shape } in
             let k = { dst; dst_shape; iter_axes; expr; mode = Store } in
-            (dst, Some k)
+            (result, Some k)
     in
     (view_result_as, kernel)
   in
