@@ -23,8 +23,29 @@ module Search = struct
 
   let beam ~width ~(key : 'a -> 'key) ~(children : 'a -> 'a list)
       ~(measure : 'a -> float) (start : 'a) : 'a =
-    let _ = ((width : int), key, children, measure, start) in
-    failwith "6D: Search.beam"
+    if width < 1 then invalid_arg "invalid width";
+    let score t = (measure t, t) in
+    let seen = Hashtbl.create 16 in
+    let filter_unseen s =
+      let already_seen = Hashtbl.mem seen (key s) in
+      Hashtbl.replace seen (key s) ();
+      not already_seen
+    in
+    Hashtbl.replace seen (key start) ();
+    let rec go parents best =
+      let next =
+        List.concat_map children parents
+        |> List.filter filter_unseen |> List.map score
+        |> List.sort (compare_states key)
+        (* max score first *)
+        |> List.rev
+        |> List.take width
+      in
+      match next with
+      | [] -> best
+      | best' :: _ -> go (List.map snd next) (best_state key best' best)
+    in
+    go [ start ] (score start) |> snd
 end
 
 type tile = int * int
