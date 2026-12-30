@@ -60,7 +60,14 @@ let cases = [
     test "scalar identity" (fun () -> unary [] (permute x []) [] [|1.|]);
     test "duplicate axis" (fun () -> reject [2;3] (fun x -> permute x [1;1]));
     test "missing axis" (fun () -> reject [2;3] (fun x -> permute x [0]));
-    test "axis past rank" (fun () -> reject [2;3] (fun x -> permute x [0;2])) ];
+    test "axis past rank" (fun () -> reject [2;3] (fun x -> permute x [0;2]));
+    test "reference C must not silently transpose an identity" (fun () ->
+      let g = check [|[2;2]|] [permute x [0;1]] in
+      match Tensor_c.emit g with
+      | exception Invalid_argument _ -> () (* The old backend may reject new ops. *)
+      | code ->
+          let actual = List.hd (C_runner.run_buffers code [4] [[|seq 4|]]) in
+          Tensor_checks.buffers "reference C" ["identity"] [seq 4] actual) ];
   "7B", [
     test "dense reshape is free" (fun () ->
       let y = reshape x [3;1;2] in
@@ -105,6 +112,10 @@ let cases = [
   "7F", [
     test "overlap adds contributions" (fun () ->
       unary image (derivative [|image|] (patches x) x) image [|1.;2.;1.;2.;4.;2.;1.;2.;1.|]);
+    test "identity permutation preserves unequal incoming gradients" (fun () ->
+      let shapes = [|[2;2];[2;2]|] in
+      let y = mul (permute x [0;1]) w in
+      example shapes [|seq 4;seq 4|] (derivative shapes y x) [2;2] (seq 4));
     test "interior reduction restores the missing axis" (fun () ->
       let shapes = [|[2;3;2];[2;2]|] in
       let y = mul (reduce x ~axes:[1]) w in

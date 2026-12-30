@@ -42,11 +42,11 @@ return loss, dw, db, dv, dc, w', b', v', c'
 > Expand         23       23   15
 > Matmul          5        5    5
 > Mul            11       11   10
+> Permute         3        3    3
 > Positive        1        1    1
 > Relu            1        1    1
 > Slot            6        6    6
 > Sum_to          3        3    3
-> Transpose       3        3    3
 > total          95       95   70
 
 > +shapes -print
