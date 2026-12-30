@@ -135,9 +135,15 @@ let cases = [
       let e = Mod (Scale (Add (Axis 1, Div (Axis 0, 2)), 3), 7) in
       let code = Printf.sprintf "void run(const float *const *in, float *const *out) { int row=5,col=2; out[0][0]=%s; }" (emit ["row";"col"] e) in
       Tensor_checks.observe "%s\n" code;
+      Alcotest.(check int) "interpreted offset" 5 (eval [5;2] e);
       Alcotest.(check (list (list (float 0.)))) "C offset" [[5.]] (C_runner.run code 1 [[||]]));
-    test "reject division by zero" (fun () -> invalid "div" (fun () -> Index.eval [] (Div (Int 3,0))));
-    test "reject negative modulus in C" (fun () -> invalid "mod" (fun () -> Index.emit [] (Mod (Int 3,-1)))) ];
+  ] @ List.concat_map (fun e ->
+    let label = Index.show e in
+    [ test ("eval rejects " ^ label) (fun () ->
+        invalid ~show:string_of_int label (fun () -> Index.eval [] e));
+      test ("emit rejects " ^ label) (fun () ->
+        invalid ~show:Fun.id label (fun () -> Index.emit [] e)) ])
+    Index.[Div (Int 3,0); Mod (Int 3,-1); Div (Int 3,-1); Mod (Int 3,0)];
   "7B3", [
     test "undo a three-cycle after a reshape" (fun () ->
       let open Index in
