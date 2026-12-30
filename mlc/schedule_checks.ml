@@ -446,7 +446,7 @@ let cases =
             in
             let winner =
               Tune.Search.best ~key:snd ~measure
-                [ (0, "B"); (2, "A"); (1, "A") ]
+                [ (0, "B"); (2, "A"); (1, "A"); (3, "B") ]
             in
             Alcotest.(check (pair int string)) "first A" (2, "A") winner;
             ints "timed paths" [ 0; 2 ] (List.sort compare !seen));
