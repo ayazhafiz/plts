@@ -1,8 +1,19 @@
 type tile = int * int
 
 (* 6A: exact power-of-two tiles, at most [budget] live output sums. *)
-let candidates ~rows:(_ : int) ~cols:(_ : int) ~budget:(_ : int) : tile list =
-  failwith "6A: candidates"
+let pow2_upto n =
+  let rec go cur acc =
+    if cur > n || n mod cur <> 0 then acc else go (cur * 2) (cur :: acc)
+  in
+  go 1 []
+
+let candidates ~(rows : int) ~(cols : int) ~(budget : int) : tile list =
+  let row_cands = pow2_upto rows in
+  let col_cands = pow2_upto cols in
+  let cands =
+    List.concat_map (fun x -> List.map (fun y -> (x, y)) col_cands) row_cands
+  in
+  List.filter (fun (r, c) -> r * c <= budget) cands
 
 (* 6B: [measure] returns images per second. Higher is better. *)
 let best ~measure:(_ : tile -> float) (_ : tile list) : tile =
