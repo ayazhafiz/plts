@@ -3,14 +3,22 @@ open Tensor
 
 (* Project a flat row-major index into the smaller broadcast operand. *)
 let projected_index ~small ~large =
-  let terms = List.map2 (fun (dim, stride) step ->
-      if step = 0 then None else
-      let index = if stride = 1 then "i" else Printf.sprintf "(i / %d)" stride in
-      let coord = Printf.sprintf "(%s %% %d)" index dim in
-      Some (if step = 1 then coord else Printf.sprintf "%s * %d" coord step))
-      (List.combine large (strides large)) (broadcast_strides ~small ~strides:(strides small) ~large)
+  let terms =
+    List.map2
+      (fun (dim, stride) step ->
+        if step = 0 then None
+        else
+          let index =
+            if stride = 1 then "i" else Printf.sprintf "(i / %d)" stride
+          in
+          let coord = Printf.sprintf "(%s %% %d)" index dim in
+          Some (if step = 1 then coord else Printf.sprintf "%s * %d" coord step))
+      (List.combine large (strides large))
+      (broadcast_strides ~small ~strides:(strides small) ~large)
   in
-  match List.filter_map Fun.id terms with [] -> "0" | xs -> String.concat " + " xs
+  match List.filter_map Fun.id terms with
+  | [] -> "0"
+  | xs -> String.concat " + " xs
 
 let emit (graph : checked) =
   let nodes, ident = schedule graph.roots in
@@ -20,40 +28,57 @@ let emit (graph : checked) =
   let line fmt = Printf.bprintf buf (fmt ^^ "\n") in
   line "#include <stddef.h>";
   line "void run(const float *const *in, float *const *out) {";
-  List.iter (fun e ->
+  List.iter
+    (fun e ->
       let dst = name e and shape = dims e in
       let count = numel shape in
       let pointwise rhs =
         line "  for (size_t i = 0; i < %d; ++i) %s[i] = %s;" count dst rhs
       in
       (match e.op with
-       | Slot _ -> ()
-       | Matmul _ | Sum_to _ -> line "  float %s[%d] = {0};" dst count
-       | _ -> line "  float %s[%d];" dst count);
+      | Slot _ -> ()
+      | Matmul _ | Sum_to _ -> line "  float %s[%d] = {0};" dst count
+      | _ -> line "  float %s[%d];" dst count);
       match e.op with
       | Slot i -> line "  const float *%s = in[%d];" dst i
       | Const f -> line "  %s[0] = %h;" dst f
-      | Add (a,b) -> pointwise (Printf.sprintf "%s[i] + %s[i]" (name a) (name b))
-      | Mul (a,b) -> pointwise (Printf.sprintf "%s[i] * %s[i]" (name a) (name b))
-      | Relu a -> pointwise (Printf.sprintf "%s[i] < 0 ? 0 : %s[i]" (name a) (name a))
+      | Add (a, b) ->
+          pointwise (Printf.sprintf "%s[i] + %s[i]" (name a) (name b))
+      | Mul (a, b) ->
+          pointwise (Printf.sprintf "%s[i] * %s[i]" (name a) (name b))
+      | Relu a ->
+          pointwise (Printf.sprintf "%s[i] < 0 ? 0 : %s[i]" (name a) (name a))
       | Positive a -> pointwise (Printf.sprintf "%s[i] <= 0 ? 0 : 1" (name a))
       | Expand (a, _) ->
-          pointwise (Printf.sprintf "%s[%s]" (name a) (projected_index ~small:(dims a) ~large:shape))
+          pointwise
+            (Printf.sprintf "%s[%s]" (name a)
+               (projected_index ~small:(dims a) ~large:shape))
       | Sum_to (a, _) ->
           let large = dims a in
           line "  for (size_t i = 0; i < %d; ++i) %s[%s] += %s[i];"
-            (numel large) dst (projected_index ~small:shape ~large) (name a)
-      | Transpose a ->
+            (numel large) dst
+            (projected_index ~small:shape ~large)
+            (name a)
+      | Permute (a, _) ->
           let cols = List.hd shape and rows = List.hd (dims a) in
-          pointwise (Printf.sprintf "%s[(i %% %d) * %d + i / %d]" (name a) rows cols rows)
-      | Matmul (a,b) ->
-          let m = List.hd shape and n = List.nth shape 1 and k = List.hd (dims b) in
+          pointwise
+            (Printf.sprintf "%s[(i %% %d) * %d + i / %d]" (name a) rows cols
+               rows)
+      | Matmul (a, b) ->
+          let m = List.hd shape
+          and n = List.nth shape 1
+          and k = List.hd (dims b) in
           line "  for (size_t i = 0; i < %d; ++i)" m;
           line "    for (size_t j = 0; j < %d; ++j)" n;
           line "      for (size_t k = 0; k < %d; ++k)" k;
-          line "        %s[i * %d + j] += %s[i * %d + k] * %s[k * %d + j];"
-            dst n (name a) k (name b) n) nodes;
-  List.iteri (fun i e ->
-      line "  for (size_t j = 0; j < %d; ++j) out[%d][j] = %s[j];" (numel (dims e)) i (name e)) graph.roots;
+          line "        %s[i * %d + j] += %s[i * %d + k] * %s[k * %d + j];" dst
+            n (name a) k (name b) n)
+    nodes;
+  List.iteri
+    (fun i e ->
+      line "  for (size_t j = 0; j < %d; ++j) out[%d][j] = %s[j];"
+        (numel (dims e))
+        i (name e))
+    graph.roots;
   Buffer.add_char buf '}';
   Buffer.contents buf

@@ -45,9 +45,10 @@ let view (c : checked) (e : expr) : view =
     | Matmul (_, _)
     | Sum_to _ ->
         { base = id; strides = strides (c.shape id) }
-    | Transpose m ->
+    | Permute (m, order) ->
         let { base; strides } = go m in
-        { base; strides = List.rev strides }
+        let strides = List.map (List.nth strides) order in
+        { base; strides }
     | Expand (src, dst) ->
         (* 
         dst ~ [3 x 2 x 5 x 4], strides = [40 x 20 x 4 x 1]
@@ -98,7 +99,7 @@ let lower (g : checked) : program =
       Some { dst; dst_shape; iter_axes = dst_shape; expr; mode = Store }
     in
     match e.op with
-    | Slot _ | Transpose _ | Expand _ -> None
+    | Slot _ | Permute _ | Expand _ -> None
     | Const f -> pointwise (Const f)
     | Add (m, n) -> pointwise (Add (load m, load n))
     | Mul (m, n) -> pointwise (Mul (load m, load n))
@@ -223,13 +224,15 @@ let emit ?(block = fun ~base:_ _ -> None) ~(plan : (tag * int) list)
       match block ~base k with
       | Some body -> line 1 "{\n%s\n  }" body
       | None ->
-          if k.mode = Accumulate then store k.dst_shape (base k.dst.base) (Fun.const "0");
+          if k.mode = Accumulate then
+            store k.dst_shape (base k.dst.base) (Fun.const "0");
           loop k.iter_axes k.mode (fun indices ->
               (C.view ~base ~indices k.dst, C.expr ~base ~indices k.expr)))
     kernels;
   List.iteri
     (fun i (shape, src) ->
-      store shape (sprintf "out[%d]" i) (fun indices -> C.view ~base ~indices src))
+      store shape (sprintf "out[%d]" i) (fun indices ->
+          C.view ~base ~indices src))
     outputs;
   line 0 "}";
   Buffer.contents buf

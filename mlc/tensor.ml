@@ -4,7 +4,7 @@ type shape = int list [@@deriving show]
 type buffer = float array
 
 let matmul a b = reify (Matmul (a, b))
-let transpose a = reify (Transpose a)
+let transpose a = reify (Permute (a, [ 1; 0 ]))
 let relu a = reify (Relu a)
 let positive a = reify (Positive a)
 let expand a dst = reify (Expand (a, dst))
@@ -62,8 +62,7 @@ let infer_op (inputs : shape array) (e : shape op) : shape =
             (Printf.sprintf "left columns (%d) must equal right rows (%d)" j j');
         [ i; k ]
     | Matmul _ -> error "expected two rank-2 matrices"
-    | Transpose [ i; j ] -> [ j; i ]
-    | Transpose _ -> error "expected a rank-2 matrix"
+    | Permute (k, o) -> List.map (fun i -> List.nth k i) o
     | Relu m | Positive m -> m
     | Expand (src, dst) ->
         if not (can_expand src dst) then error "cannot expand";
@@ -165,7 +164,7 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
       done;
       r
   | Matmul _ -> invalid_arg "Matmul is 2D"
-  | Transpose (([ m; n ] as src), a) ->
+  | Permute ((([ m; n ] as src), a), [ 1; 0 ]) ->
       (* [1 2 3; 4 5 6] -> [1 4; 2 5; 3 6] *)
       let r = Array.make (m * n) 0. in
       for i = 0 to m - 1 do
@@ -174,7 +173,7 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
         done
       done;
       r
-  | Transpose _ -> invalid_arg "Transpose is 2D"
+  | Permute _ -> invalid_arg "Transpose is 2D"
   | Relu (_, a) -> Array.map (fun n -> if n < 0. then 0. else n) a
   | Positive (_, a) -> Array.map (fun n -> if n <= 0. then 0. else 1.) a
   | Expand ((src_shape, src_buf), dst_shape) ->
@@ -212,7 +211,7 @@ let gradient (inputs : shape array) (loss : expr) ~(wrt : expr list) : expr list
     | Matmul (x, y) ->
         add_grad x.id @@ matmul dl_de (transpose y);
         add_grad y.id @@ matmul (transpose x) dl_de
-    | Transpose x -> add_grad x.id @@ transpose dl_de
+    | Permute (x, _) -> add_grad x.id @@ transpose dl_de
     | Positive _ -> () (* positive is effectively constant *)
     | Expand (x, _) -> add_grad x.id @@ sum_to dl_de (checked.shape x.id)
     | Sum_to (x, _) -> add_grad x.id @@ expand dl_de (checked.shape x.id)
