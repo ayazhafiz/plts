@@ -76,20 +76,52 @@ let beam ~(width : int) ~(measure : tile -> float) (tiles : tile list) : tile =
   Search.beam ~width ~key:Fun.id ~children ~measure (1, 1)
 
 (* 6E: one executable kernel and input capacities in slot order, in floats. *)
-let outline ~size:(_ : Scalar.tag -> int) (_ : Loops.kernel) : Loops.program * int list =
-  failwith "6E: outline"
+let outline ~size (k : Loops.kernel) =
+  let open Loops in
+  (* Assign slots in traversal order, independent of map's evaluation order. *)
+  let slots = Hashtbl.create 4 in
+  let register sizes v =
+    if Hashtbl.mem slots v.base then sizes
+    else (
+      Hashtbl.add slots v.base (`Slot (Hashtbl.length slots));
+      size v.base :: sizes)
+  in
+  let sizes = fold_expr register [] k.expr |> List.rev in
+  let input v = { v with base = Hashtbl.find slots v.base } in
+  let kernel = { k with expr = map_expr input k.expr } in
+  let output = { k.dst with strides = Tensor.strides k.dst_shape } in
+  ({ kernels = [ kernel ]; outputs = [ (k.dst_shape, output) ] }, sizes)
 
 (* 6F: choose a strategy for one unscheduled product. Higher scores win. *)
-let choose ~budget:(_ : int) ~measure:(_ : Schedule.strategy -> float)
-    (_ : Loops.kernel) : Schedule.strategy =
-  failwith "6F: choose"
+let choose ~budget ~measure (k : Loops.kernel) =
+  let open Schedule in
+  match k.dst_shape with
+  | [ rows; cols ] ->
+      let tiles = candidates ~rows ~cols ~budget in
+      let blocked = List.map (fun (h, w) -> Blocked (h, w)) tiles in
+      Search.best ~key:Fun.id ~measure (Greedy :: blocked)
+  | _ -> invalid_arg "choose: expected a matrix product"
 
 (* 6G: decisions belong to logical destinations, before storage reuse. *)
 type choices = (Scalar.tag * Schedule.strategy) list
 
-let compose (_ : choices) (_ : Loops.program) : Loops.program =
-  failwith "6G: compose"
+let compose (choices : choices) (p : Loops.program) =
+  let schedule (k : Loops.kernel) =
+    let strategy = List.assoc_opt k.dst.base choices in
+    Schedule.transform (Option.value strategy ~default:Schedule.Greedy) k
+  in
+  { p with kernels = List.map schedule p.kernels }
 
 (* 6H: the clock now measures an entire training step. *)
-let refine ~measure:(_ : choices -> float) (_ : choices) : choices =
-  failwith "6H: refine"
+let refine ~measure (initial : choices) =
+  let open Schedule in
+  let try_greedy ((score, plan) as best) (dst, strategy) =
+    match strategy with
+    | Blocked _ ->
+        let replace ((tag, _) as entry) = if tag = dst then (tag, Greedy) else entry in
+        let trial = List.map replace plan in
+        let rate = measure trial in
+        if rate > score then (rate, trial) else best
+    | _ -> best
+  in
+  List.fold_left try_greedy (measure initial, initial) initial |> snd
