@@ -19,6 +19,7 @@ module Search = struct
             Hashtbl.add seen (key st) ();
             best_state key (measure st, st) best)
         in
+        Hashtbl.add seen (key first) ();
         List.fold_left process (measure first, first) rest |> snd
 
   let beam ~width ~(key : 'a -> 'key) ~(children : 'a -> 'a list)
