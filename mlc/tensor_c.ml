@@ -62,26 +62,27 @@ let emit (graph : checked) =
             (name a)
       | Permute (a, order) ->
           let src = graph.shape a.id in
-          let rec go iter_vars src : unit =
-            match src with
+          let rec go iter_vars shap : unit =
+            match shap with
             | [] ->
                 let vars = List.rev iter_vars in
                 let src_strides = strides src in
-                let dst_strides = List.map (List.nth src_strides) order in
+                let dst_strides = strides (graph.shape e.id) in
                 let combine vars strides =
                   List.map2
                     (fun v s -> Printf.sprintf "%s * %d" v s)
                     vars strides
                   |> String.concat " + "
                 in
-                line "%s%s[%s] = %s[%s]"
+                line "%s%s[%s] = %s[%s];"
                   (indent (List.length vars))
-                  (name a) (combine vars src_strides) dst
-                  (combine vars dst_strides)
+                  dst (combine vars src_strides) (name a)
+                  (combine (List.map (List.nth vars) order) dst_strides)
             | s :: shape ->
                 let l = List.length iter_vars in
                 let iterv = "i" ^ string_of_int l in
-                line "%sfor (size_t %s = 0; i < %d; ++i)" (indent l) iterv s;
+                line "%sfor (size_t %s = 0; %s < %d; ++%s)" (indent l) iterv
+                  iterv s iterv;
                 go (iterv :: iter_vars) shape
           in
           go [] src
