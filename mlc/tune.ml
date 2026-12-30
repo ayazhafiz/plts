@@ -7,36 +7,36 @@ module Search = struct
 
   let best_state key t t' = if compare_states key t t' > 0 then t else t'
 
+  let measure_once key measure =
+    let seen = Hashtbl.create 16 in
+    fun st ->
+      if Hashtbl.mem seen (key st) then None
+      else (
+        Hashtbl.add seen (key st) ();
+        Some (measure st, st))
+
   let best ~(key : 'a -> 'key) ~(measure : 'a -> float) (states : 'a list) : 'a
       =
+    let measure = measure_once key measure in
     match states with
     | [] -> invalid_arg "empty states"
     | first :: rest ->
         let seen = Hashtbl.create 16 in
         let process best st =
-          if Hashtbl.mem seen (key st) then best
-          else (
-            Hashtbl.add seen (key st) ();
-            best_state key (measure st, st) best)
+          let st = measure st |> Option.value ~default:best in
+          best_state key st best
         in
         Hashtbl.add seen (key first) ();
-        List.fold_left process (measure first, first) rest |> snd
+        List.fold_left process (Option.get @@ measure first) rest |> snd
 
   let beam ~width ~(key : 'a -> 'key) ~(children : 'a -> 'a list)
       ~(measure : 'a -> float) (start : 'a) : 'a =
     if width < 1 then invalid_arg "invalid width";
-    let score t = (measure t, t) in
-    let seen = Hashtbl.create 16 in
-    let filter_unseen s =
-      let already_seen = Hashtbl.mem seen (key s) in
-      Hashtbl.replace seen (key s) ();
-      not already_seen
-    in
-    Hashtbl.replace seen (key start) ();
+    let measure = measure_once key measure in
     let rec go parents best =
       let next =
         List.concat_map children parents
-        |> List.filter filter_unseen |> List.map score
+        |> List.filter_map measure
         |> List.sort (compare_states key)
         (* max score first *)
         |> List.rev
@@ -46,7 +46,7 @@ module Search = struct
       | [] -> best
       | best' :: _ -> go (List.map snd next) (best_state key best' best)
     in
-    go [ start ] (score start) |> snd
+    go [ start ] (Option.get @@ measure start) |> snd
 end
 
 type tile = int * int
