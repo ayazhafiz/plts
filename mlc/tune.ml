@@ -1,13 +1,29 @@
 (* 6D: move the search logic from 6B/6C here. Keep the tile-specific
    entry points below for MNIST, delegating to this module. *)
 module Search = struct
-  let best ~(key : 'a -> 'key) ~(measure : 'a -> float) (states : 'a list) : 'a =
-    let _ = key, measure, states in
-    failwith "6D: Search.best"
+  let compare_states key (m, t) (m', t') =
+    if m < m' then -1 else if m > m' then 1 else compare (key t') (key t)
+  (* lexicographical order; smallest wins *)
+
+  let best_state key t t' = if compare_states key t t' > 0 then t else t'
+
+  let best ~(key : 'a -> 'key) ~(measure : 'a -> float) (states : 'a list) : 'a
+      =
+    match states with
+    | [] -> invalid_arg "empty states"
+    | first :: rest ->
+        let seen = Hashtbl.create 16 in
+        let process best st =
+          if Hashtbl.mem seen (key st) then best
+          else (
+            Hashtbl.add seen (key st) ();
+            best_state key (measure st, st) best)
+        in
+        List.fold_left process (measure first, first) rest |> snd
 
   let beam ~width ~(key : 'a -> 'key) ~(children : 'a -> 'a list)
       ~(measure : 'a -> float) (start : 'a) : 'a =
-    let _ = (width : int), key, children, measure, start in
+    let _ = ((width : int), key, children, measure, start) in
     failwith "6D: Search.beam"
 end
 
