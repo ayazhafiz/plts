@@ -168,19 +168,10 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
       r
   | Matmul _ -> invalid_arg "Matmul is 2D"
   | Permute ((src, a), order) ->
-      let r = Array.make (numel src) 0. in
-      let rec go acc iter_axes =
-        match iter_axes with
-        | [] ->
-            let vars = List.rev acc in
-            let dst_vars = List.map (List.nth vars) order in
-            r.(offset dst dst_vars) <- a.(offset src vars)
-        | m :: rest ->
-            for i = 0 to m - 1 do
-              go (i :: acc) rest
-            done
-      in
-      go [] src;
+      let r = Array.make (numel dst) 0. in
+      iter_coords src (fun coords ->
+          let dst_vars = List.map (List.nth coords) order in
+          r.(offset dst dst_vars) <- a.(offset src coords));
       r
   | Relu (_, a) -> Array.map (fun n -> if n < 0. then 0. else n) a
   | Positive (_, a) -> Array.map (fun n -> if n <= 0. then 0. else 1.) a

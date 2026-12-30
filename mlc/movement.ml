@@ -3,11 +3,7 @@
 open Scalar
 open Tensor
 
-let permute (e : expr) (perms : int list) : expr =
-  if List.sort compare perms <> List.init (List.length perms) Fun.id then
-    invalid_arg "bad permutation";
-  reify @@ Permute (e, perms)
-
+let permute (e : expr) (perms : int list) : expr = reify @@ Permute (e, perms)
 let reshape (_ : expr) (_ : shape) : expr = failwith "7B: reshape"
 let slice (_ : expr) (_ : (int * int) list) : expr = failwith "7C: slice"
 let pad (_ : expr) (_ : (int * int) list) : expr = failwith "7C: pad"
