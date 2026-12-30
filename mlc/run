@@ -33,6 +33,7 @@ digits.add_argument("mode", choices=["preview", "c", "asm", "bench", "tune", "ov
                                     "outline", "kernels", "compose", "context"],
                     help="6E outline C, 6F kernels, 6G compose, 6H context (last two compare with --schedule)")
 digits.add_argument("--schedule", help="base (default), greedy, tiled, blocked or HxW, e.g. 2x16")
+digits.add_argument("--cnn", action="store_true", help="7H convolutional model (c, overfit or train)")
 digits.add_argument("--beam", type=int, help="tune with this beam width instead of exhaustive search")
 runtime = commands.add_parser("runtime", help="offline MNIST training loop checks (4E–4H)")
 runtime.add_argument("lab", nargs="?", choices=["4E", "4F", "4G", "4H"])
@@ -145,7 +146,9 @@ if args.command == "mnist":
     if args.schedule and not re.fullmatch(r'base|greedy|tiled|blocked|[1-9]\d*x[1-9]\d*', args.schedule):
         parser.error('expected base, greedy, tiled, blocked or HxW')
     default = '2x32' if args.mode in ('compose', 'context') else 'base'
-    main(root, args.mode, args.schedule or default, args.beam)
+    if args.cnn and (args.mode not in ('c', 'overfit', 'train') or args.schedule):
+        parser.error('--cnn requires c, overfit or train without --schedule')
+    main(root, args.mode, args.schedule or default, args.beam, cnn=args.cnn)
     raise SystemExit(0)
 
 if args.command == "list":

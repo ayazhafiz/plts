@@ -4,6 +4,21 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 
 <Progress />
 
+## Chapter 7 · From views to convolution
+
+[Follow a pixel through four patches](./7.md). Train a convolutional digit classifier with the same compiler. Start in `mlc/movement.ml` with `mlc/run test 7A 0`.
+
+| Lab | Question |
+| --- | --- |
+| [7A · Permute](./7.md#7a) | What changes when a channel becomes the first axis? |
+| [7B · Reshape](./7.md#7b) | Can a transposed matrix become a vector for free? |
+| [7C · Slice and pad](./7.md#7c) | What if a requested pixel has no address? |
+| [7D · Batched products](./7.md#7d) | Which matrices meet, and which axes disappear? |
+| [7E · Windows](./7.md#7e) | How can nine pixels appear in sixteen places? |
+| [7F · Pullbacks](./7.md#7f) | Where do overlapping gradients go? |
+| [7G · Convolution](./7.md#7g) | Can an ordinary matrix product apply a filter? |
+| [7H · Train](./7.md#7h) | Can a shared filter learn to read digits? |
+
 ## Chapter 6 · Autotuning
 
 [Run a new tile before writing any code](./6.md). Can a compiler discover a faster schedule on your machine? Implement the search in `mlc/tune.ml`.
@@ -121,7 +136,7 @@ This independent course follows [Hotz's draft 10-411 schedule](https://10-411.co
 | 10-411 weeks | What we can run today | What we'll build or investigate next |
 | --- | --- | --- |
 | 1–2 · Graphs and memory | [Rewrites and CSE](./1.md), [shapes and bounds](./2.md), [buffers](./3.md) | Compare hash-consing with CSE. Add scoped calls, symbolic indexing, dtypes and explicit ordering of loads and stores. |
-| 3–5 · Lowering and movement | [C loops, matrix products, reductions, views and fusion](./3.md) | Derive convolution from slicing, padding, reshape and general axis permutations. Compare fusion with staging a temporary. |
+| 3–5 · Lowering and movement | [C loops, matrix products, reductions, views and fusion](./3.md) | [Derive convolution from movement operations](./7.md). Compare fusion with staging a temporary. |
 | 6 · Models | [Tensor gradients](./2.md#2e) and [MNIST training](./4.md) | Add detach, file-backed weights and numerical primitives. Check ResNet and language model inference against reference outputs. |
 | 7 · CPU parallelism | [Register blocking](./5.md#5f) and [tile search](./6.md) | Assign independent tiles to CPU threads. |
 | 8 · GPU kernels | Planned | Generate CUDA or HIP, map global and local axes, synchronize shared memory, then study tensor cores and FlashAttention. |

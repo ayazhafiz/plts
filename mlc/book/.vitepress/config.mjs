@@ -16,6 +16,7 @@ export default defineConfig({
         { text: '4 · Training on MNIST', link: '/4' },
         { text: '5 · Scheduling', link: '/5' },
         { text: '6 · Autotuning', link: '/6' },
+        { text: '7 · From views to convolution', link: '/7' },
         { text: 'Office hours & review', link: '/review' }
       ] }
     ]

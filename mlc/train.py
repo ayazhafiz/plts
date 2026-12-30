@@ -132,7 +132,7 @@ def experiment(root, mode, full_step=None):
             raise SystemExit(proc.returncode)
 
 
-def main(root, mode, schedule='base', beam=None):
+def main(root, mode, schedule='base', beam=None, *, cnn=False):
     if mode == 'outline':
         raise SystemExit(subprocess.call(['dune', 'exec', 'mlc/mnist.exe', '--', mode], cwd=root))
     if mode == 'kernels':
@@ -147,18 +147,21 @@ def main(root, mode, schedule='base', beam=None):
         print('Labels:', *labels[:3])
         return
 
-    header, code = generate(root, 'base' if mode in ('compose', 'context') else schedule)
+    target = 'base' if mode in ('compose', 'context') else schedule
+    header, code = generate(root, 'cnn' if cnn else target)
     if mode == 'c':
         print(code, end='')
         return
     if mode == 'asm':
         subprocess.run([*CC, '-S', '-o', '-'], input=code, text=True, check=True)
         return
-    batch, pixels, hidden, classes, rate = header.split()
+    batch, pixels, hidden, classes, rate, *layout = header.split()
     batch, pixels, hidden, classes = map(int, (batch, pixels, hidden, classes))
     if pixels != 784 or classes != 10 or 5000 % batch:
         raise SystemExit('Expected 784 pixels, 10 classes and complete batches')
-    print(f'MNIST v1: {pixels} → {hidden} → {classes}, batch={batch}, SGD={rate}, seed=411')
+    fan_in, features = map(int, layout) if cnn else (pixels, hidden)
+    model = f'CNN: {hidden} filters → {features}' if cnn else f'v1: {pixels} → {hidden}'
+    print(f'MNIST {model} → {classes}, batch={batch}, SGD={rate}, seed=411')
     print('Generated C:', hashlib.sha256(code.encode()).hexdigest()[:16], flush=True)
     run = native(code)
     rng = random.Random(411)
@@ -172,7 +175,7 @@ def main(root, mode, schedule='base', beam=None):
         values[:] = [rng.uniform(-limit, limit) for _ in values]
         return values
 
-    params = [weights(pixels, hidden), floats(hidden), weights(hidden, classes), floats(classes)]
+    params = [weights(fan_in, hidden), floats(hidden), weights(features, classes), floats(classes)]
     spare = [floats(len(p)) for p in params]
     loss, scores = floats(1), floats(batch * classes)
     pointers = ct.POINTER(ct.c_float) * 6

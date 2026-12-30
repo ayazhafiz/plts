@@ -33,7 +33,7 @@ let differences () =
   let g = Tensor.check inputs [l] in
   let value bindings = (List.hd (Tensor.eval bindings g)).(0) in
   let rate = 0.125 in
-  let next = Tensor.eval data (Tensor.check inputs (update tiny ~lr:rate l)) in
+  let next = Tensor.eval data (Tensor.check inputs (update inputs ~lr:rate l)) in
   let names = [|"W";"b";"V";"c"|] in
   Alcotest.(check int) "four updates" 4 (List.length next);
   List.iteri (fun i out ->

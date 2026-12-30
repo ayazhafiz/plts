@@ -79,6 +79,12 @@ let experiment stage =
 
 let () =
   match Array.to_list Sys.argv with
+  | [ _; "cnn" ] ->
+      let open Movement in
+      let lr = 0.005 in
+      let code = Schedule.compile Schedule.Base (graph ~lr) in
+      Printf.printf "%d %d %d %d %g %d %d\n%s" model.batch model.pixels
+        model.hidden model.classes lr (Tensor.numel filter / model.hidden) features code
   | [ _; ("outline" | "kernels" | "compose" | "context" as stage) ] -> experiment stage
   | [ _; "tune"; method_ ] -> search method_
   | args -> render args

@@ -40,10 +40,9 @@ let loss (m : model) (p : Scalar.expr) : Scalar.expr =
   mul (const @@ (0.5 /. float_of_int m.batch)) error
 
 (* 4C: return the four new parameter expressions, in params order. *)
-let update (m : model) ~(lr : float) (loss : Scalar.expr) : Scalar.expr list =
+let update inputs ~(lr : float) (loss : Scalar.expr) : Scalar.expr list =
   let open Scalar in
   let open Tensor in
-  let inputs = shapes m in
   let g = check inputs params in
   let grads = gradient inputs loss ~wrt:params in
   let neg_lr = const (-.lr) in
@@ -52,14 +51,13 @@ let update (m : model) ~(lr : float) (loss : Scalar.expr) : Scalar.expr list =
   in
   List.map2 step params grads
 
-let step model ~lr =
-  let p = scores model in
+let training_step model inputs ~lr p =
   let l = loss model p in
-  l :: p :: update model ~lr l
+  l :: p :: update inputs ~lr l
 
-let graph model ~lr =
-  let inputs = shapes model in
-  let roots = step model ~lr in
+let step model ~lr = training_step model (shapes model) ~lr (scores model)
+
+let checked_graph inputs roots =
   let expected =
     [] :: inputs.(1) :: List.map (fun p -> inputs.(p)) [ 2; 3; 4; 5 ]
   in
@@ -71,6 +69,8 @@ let graph model ~lr =
   in
   ignore (check roots);
   check (Scalar.cse (Scalar.simplify roots))
+
+let graph model ~lr = checked_graph (shapes model) (step model ~lr)
 
 let compile ?(schedule = Schedule.Base) model ~lr =
   Schedule.compile schedule (graph model ~lr)

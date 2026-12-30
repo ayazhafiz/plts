@@ -175,4 +175,4 @@ let () =
       case "0F" update;
       case "XOR" xor;
     ] @ Scalar_checks.cases @ Tensor_checks.cases xor_fixture @ Loop_checks.cases xor_fixture
-      @ Digit_checks.cases @ Schedule_checks.cases)
+      @ Digit_checks.cases @ Schedule_checks.cases @ Movement_checks.cases)
