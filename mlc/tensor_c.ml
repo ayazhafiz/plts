@@ -26,6 +26,7 @@ let emit (graph : checked) =
   let dims e = graph.shape e.id in
   let buf = Buffer.create 4096 in
   let line fmt = Printf.bprintf buf (fmt ^^ "\n") in
+  let indent d = String.make (d * 2) ' ' in
   line "#include <stddef.h>";
   line "void run(const float *const *in, float *const *out) {";
   List.iter
@@ -59,11 +60,31 @@ let emit (graph : checked) =
             (numel large) dst
             (projected_index ~small:shape ~large)
             (name a)
-      | Permute (a, _) ->
-          let cols = List.hd shape and rows = List.hd (dims a) in
-          pointwise
-            (Printf.sprintf "%s[(i %% %d) * %d + i / %d]" (name a) rows cols
-               rows)
+      | Permute (a, order) ->
+          let src = graph.shape a.id in
+          let rec go iter_vars src : unit =
+            match src with
+            | [] ->
+                let vars = List.rev iter_vars in
+                let src_strides = strides src in
+                let dst_strides = List.map (List.nth src_strides) order in
+                let combine vars strides =
+                  List.map2
+                    (fun v s -> Printf.sprintf "%s * %d" v s)
+                    vars strides
+                  |> String.concat " + "
+                in
+                line "%s%s[%s] = %s[%s]"
+                  (indent (List.length vars))
+                  (name a) (combine vars src_strides) dst
+                  (combine vars dst_strides)
+            | s :: shape ->
+                let l = List.length iter_vars in
+                let iterv = "i" ^ string_of_int l in
+                line "%sfor (size_t %s = 0; i < %d; ++i)" (indent l) iterv s;
+                go (iterv :: iter_vars) shape
+          in
+          go [] src
       | Matmul (a, b) ->
           let m = List.hd shape
           and n = List.nth shape 1
