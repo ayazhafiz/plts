@@ -89,7 +89,8 @@ type kernel = {
 type program = { kernels : kernel list; outputs : (shape * view) list }
 [@@deriving show]
 
-let lower (g : checked) : program =
+let lower ?(symbolic = false) (g : checked) : program =
+  if symbolic then failwith "7B5: lower symbolic addresses";
   let topo, _ = schedule g.roots in
   let load e = Load (view g e) in
   let lower_expr (e : Scalar.expr) : kernel option =
@@ -330,8 +331,8 @@ let allocate ~(size : tag -> int) (lives : lifetime list) : (tag * int) list =
   in
   List.map get_or_reserve lives
 
-let plan ?(schedule = Fun.id) g =
-  let raw = lower g in
+let plan ?(schedule = Fun.id) ?(symbolic = false) g =
+  let raw = lower ~symbolic g in
   let program = schedule (fuse raw) in
   let outputs = List.map (fun (_, v) -> v.base) program.outputs in
   let ranges = lifetimes ~outputs (steps program) in

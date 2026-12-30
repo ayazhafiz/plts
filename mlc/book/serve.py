@@ -19,7 +19,7 @@ with sqlite3.connect(database) as db:
     db.execute('CREATE TABLE IF NOT EXISTS answers (id TEXT PRIMARY KEY, answer TEXT NOT NULL)')
 
 required = {exercise for chapter in book.glob('[0-9].md')
-            for exercise in re.findall(r'<Defense exercise="(\d[A-Z])"', chapter.read_text())}
+            for exercise in re.findall(r'<Defense exercise="(\d+[A-Z]\d*)"', chapter.read_text())}
 
 
 class Reader(SimpleHTTPRequestHandler):
@@ -40,7 +40,7 @@ class Reader(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_PUT(self):
-        match = re.fullmatch(r'/(progress|answers)/([0-9][A-Z])', self.path)
+        match = re.fullmatch(r'/(progress|answers)/(\d+[A-Z]\d*)', self.path)
         if not match or self.headers.get('Content-Type') != 'application/json':
             return self.send_error(400)
         kind, exercise = match.groups()

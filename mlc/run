@@ -28,6 +28,7 @@ Only update writes snapshots. File paths are relative to your current directory.
 commands = parser.add_subparsers(dest="command", required=True)
 commands.add_parser("setup", help="install the course OCaml toolchain in the local opam switch")
 commands.add_parser("list", help="list labs and case numbers")
+commands.add_parser("reshape", help="7B5: compare materialized and symbolic C on MNIST shapes")
 digits = commands.add_parser("mnist", help="inspect, benchmark or train the MNIST model")
 digits.add_argument("mode", choices=["preview", "c", "asm", "bench", "tune", "overfit", "train", "test", "student",
                                     "outline", "kernels", "compose", "context"],
@@ -136,6 +137,12 @@ if args.command == "runtime":
     tests = [f'training_checks.Lab{args.lab}'] if args.lab else ['training_checks']
     sys.exit(subprocess.call([sys.executable, '-B', '-m', 'unittest', '-v', *tests], cwd=root / 'mlc'))
 
+if args.command == "reshape":
+    sys.dont_write_bytecode = True
+    from train import reshape_bench
+    reshape_bench(root)
+    raise SystemExit(0)
+
 if args.command == "mnist":
     sys.dont_write_bytecode = True
     from train import main
@@ -190,6 +197,8 @@ if args.command == "dbg":
 
 status = 0
 if args.command in ("test", "check"):
+    if args.lab and re.fullmatch(r"\d+[A-Z]\d*", args.lab):
+        args.lab = f"^{args.lab}$"
     selection = [arg for arg in (args.lab, args.case) if arg]
     if args.verbose:
         selection.append("--verbose")

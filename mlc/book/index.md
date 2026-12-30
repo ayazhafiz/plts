@@ -11,7 +11,11 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 | Lab | Question |
 | --- | --- |
 | [7A · Permute](./7.md#7a) | What changes when a channel becomes the first axis? |
-| [7B · Reshape](./7.md#7b) | Can a transposed matrix become a vector for free? |
+| [7B · Reshape](./7.md#7b) | How do we turn a feature map into a classifier row? |
+| [7B2 · Index expressions](./7.md#7b2) | What can a stride fail to express? |
+| [7B3 · Compose views](./7.md#7b3) | Which pixel does the consumer need? |
+| [7B4 · Prove bounds](./7.md#7b4) | When can we erase a remainder? |
+| [7B5 · Measure](./7.md#7b5) | Does avoiding a copy help on your CPU? |
 | [7C · Slice and pad](./7.md#7c) | What if a requested pixel has no address? |
 | [7D · Batched products](./7.md#7d) | Which matrices meet, and which axes disappear? |
 | [7E · Windows](./7.md#7e) | How can nine pixels appear in sixteen places? |

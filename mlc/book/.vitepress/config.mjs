@@ -28,14 +28,14 @@ export default defineConfig({
       md.core.ruler.before('inline', 'exercise-ids', ({ tokens }) => {
         tokens.forEach((token, i) => {
           if (token.type !== 'heading_open' || token.tag !== 'h2') return
-          const id = tokens[i+1].content.match(/^(\d+[A-Z])\b/)?.[1]
+          const id = tokens[i+1].content.match(/^(\d+[A-Z]\d*)\b/)?.[1]
           if (id) token.attrSet('id', id.toLowerCase())
         })
       })
       md.renderer.rules.heading_close = (tokens, i, options, env, renderer) => {
         const html = renderer.renderToken(tokens, i, options)
         const id = tokens[i-2].attrGet('id')
-        return /^\d+[a-z]$/.test(id) ? `${html}<Progress exercise="${id.toUpperCase()}" />\n` : html
+        return /^\d+[a-z]\d*$/.test(id) ? `${html}<Progress exercise="${id.toUpperCase()}" />\n` : html
       }
     }
   }

@@ -19,7 +19,7 @@ onUnmounted(() => window.removeEventListener('focus', refresh))
   <div v-if="exercise" class="checkpoint">
     <a v-if="defense" :href="`#answer-${exercise.toLowerCase()}`">{{ marks[exercise] ? '✓ Completed' : 'Required answer' }} · {{ exercise }} ↓</a>
     <label v-else><input type="checkbox" :disabled="busy || error" :checked="!!marks[exercise]" @click.prevent="mark(exercise, !marks[exercise])"> I can explain {{ exercise }}</label>
-    <code>dune exec mlc/check.exe -- test {{ exercise }}</code>
+    <code>mlc/run test {{ exercise }}</code>
   </div>
   <section v-else-if="!error" class="resume">
     <span>{{ busy ? 'Loading progress…' : `Shared progress · ${done} of ${data.length} exercises` }}</span>

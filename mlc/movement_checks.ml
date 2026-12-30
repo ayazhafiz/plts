@@ -56,6 +56,25 @@ let reference_permute shape order expected () =
       let actual = List.hd (C_runner.run_buffers code [ n ] [ [| seq n |] ]) in
       Tensor_checks.buffers "reference C" [ show_shape order ] [ expected ] actual
 
+let coordinates indices point expected =
+  Alcotest.(check (list int)) ("at " ^ show_shape point) expected
+    (List.map (Index.eval point) indices)
+
+let simplified shape expr expected =
+  let actual = Index.simplify shape expr in
+  Alcotest.(check string) (Index.show expr) (Index.show expected) (Index.show actual)
+
+let compare_lowerings shape root expected () =
+  let g = check [|shape|] [root] in
+  List.iter (fun (symbolic, count, label) ->
+    let _, p, plan = Loops.plan ~symbolic g in
+    let code = Loops.emit ~plan p in
+    Tensor_checks.observe "\n%s\n%s\n" label code;
+    Alcotest.(check int) (label ^ " kernels") count (List.length p.kernels);
+    let results = C_runner.run_buffers code [Array.length expected] [[|seq (numel shape)|]] in
+    Tensor_checks.buffers label ["result"] [expected] (List.hd results))
+    [false, 2, "copy"; true, 1, "symbolic"]
+
 let cases = [
   "7A", [
     test "a three-cycle changes axes without a copy" (fun () ->
@@ -89,7 +108,63 @@ let cases = [
     test "a downstream consumer sees the reshaped values" (fun () ->
       let y = reshape (transpose x) [6] in
       example [|[2;3];[6]|] [|seq 6;seq 6|] (mul y w) [6] [|1.;8.;6.;20.;15.;36.|]);
-    test "different volume" (fun () -> reject [2;3] (fun x -> reshape x [5])) ];
+    test "different volume" (fun () -> reject [2;3] (fun x -> reshape x [5]));
+    test "two images stay in separate rows" (fun () ->
+      unary [2;2;3;1] (reshape x [2;6]) [2;6] (seq 12));
+    test "singleton to scalar" (fun () -> unary [1;1] (reshape x []) [] [|1.|]);
+    test "zero extent" (fun () -> reject [2] (fun x -> reshape x [0;2]));
+    test "target volume overflow" (fun () -> reject [1] (fun x -> reshape x [max_int;max_int])) ];
+  "7B2", [
+    test "quotient and remainder address six distinct elements" (fun () ->
+      let open Index in
+      let e = Add (Scale (Mod (Axis 0, 2), 3), Div (Axis 0, 2)) in
+      Alcotest.(check (list int)) "offsets" [0;3;1;4;2;5] (List.init 6 (fun i -> eval [i] e)));
+    test "C preserves grouping and loop variable names" (fun () ->
+      let open Index in
+      let e = Mod (Scale (Add (Axis 1, Div (Axis 0, 2)), 3), 7) in
+      let code = Printf.sprintf "void run(const float *const *in, float *const *out) { int row=5,col=2; out[0][0]=%s; }" (emit ["row";"col"] e) in
+      Tensor_checks.observe "%s\n" code;
+      Alcotest.(check (list (list (float 0.)))) "C offset" [[5.]] (C_runner.run code 1 [[||]]));
+    test "reject division by zero" (fun () -> invalid "div" (fun () -> Index.eval [] (Div (Int 3,0))));
+    test "reject negative modulus in C" (fun () -> invalid "mod" (fun () -> Index.emit [] (Mod (Int 3,-1)))) ];
+  "7B3", [
+    test "undo a three-cycle after a reshape" (fun () ->
+      let open Index in
+      let ix = reshape ~src:[3;4;2] ~dst:[6;4] [Axis 0;Axis 1] |> permute [1;2;0] in
+      coordinates ix [3;1] [1;1;2]; coordinates ix [5;2] [0;2;3]);
+    test "flatten transpose: every coordinate" (fun () ->
+      let open Index in
+      let ix = reshape ~src:[3;2] ~dst:[6] [Axis 0] |> permute [1;0] in
+      List.iteri (fun i -> coordinates ix [i]) [[0;0];[1;0];[0;1];[1;1];[0;2];[1;2]]);
+    test "discard a leading axis and repeat a singleton" (fun () ->
+      let open Index in
+      let ix = reshape ~src:[2;3;4] ~dst:[24] [Axis 0] |> expand ~src:[3;1] in
+      coordinates ix [19] [1;0]; coordinates ix [11] [2;0]);
+    test "scalar source has no indices" (fun () ->
+      coordinates (Index.reshape ~src:[] ~dst:[1] [Axis 0]) [0] []) ];
+  "7B4", [
+    test "inclusive bounds on a strided row" (fun () ->
+      let open Index in
+      Alcotest.(check (pair int int)) "range" (2,14) (bounds [5] (Add (Int 2, Scale (Axis 0,3)))));
+    test "nested remainder within range disappears" (fun () ->
+      let open Index in simplified [4] (Mod (Add (Int 0, Axis 0),4)) (Axis 0));
+    test "quotient below divisor is zero" (fun () ->
+      let open Index in simplified [4] (Div (Axis 0,4)) (Int 0));
+    test "the last iteration wraps" (fun () ->
+      let open Index in
+      let check e want = Alcotest.(check (list int)) (show e) want
+        (List.init 5 (fun i -> eval [i] (simplify [5] e))) in
+      check (Mod (Axis 0,4)) [0;1;2;3;0]; check (Div (Axis 0,4)) [0;0;0;0;1]);
+    test "recover a split index" (fun () ->
+      let open Index in simplified [23] (Add (Scale (Div (Axis 0,5),5), Mod (Axis 0,5))) (Axis 0)) ];
+  "7B5", [
+    test "one consumer of a flattened transpose" (fun () ->
+      compare_lowerings [2;3] (relu (reshape (transpose x) [6])) [|1.;4.;2.;5.;3.;6.|] ());
+    test "per-image channel planes" (fun () ->
+      compare_lowerings [2;1;3;2] (relu (reshape (permute x [0;3;1;2]) [2;6]))
+        [|1.;3.;5.;2.;4.;6.;7.;9.;11.;8.;10.;12.|] ());
+    test "broadcast then flatten into a consumer" (fun () ->
+      compare_lowerings [2] (relu (reshape (expand x [3;2]) [6])) [|1.;2.;1.;2.;1.;2.|] ()) ];
   "7C", [
     test "slice a transposed rectangle away from the origin" (fun () ->
       unary [2;4] (slice (transpose x) [1,4;1,2]) [3;1] [|6.;7.;8.|]);

@@ -95,6 +95,29 @@ def benchmark(schedule, base, selected, batch, inputs, outputs, buffers):
     return baseline, candidate
 
 
+def reshape_bench(root):
+    for layout in ('pixels', 'channels'):
+        runs = []
+        for policy, expected in [('copy', 2), ('symbolic', 1)]:
+            command = ['dune', 'exec', 'mlc/mnist.exe', '--', 'reshape', layout, policy]
+            result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE, text=True, check=False)
+            if result.returncode:
+                raise SystemExit('Check the reshape implementation with mlc/run test 7B5 first.')
+            header, code = result.stdout.split('\n', 1)
+            size, kernels = map(int, header.split())
+            print(f'{layout} / {policy}: {kernels} kernels\n{code}')
+            if kernels != expected:
+                raise SystemExit(f'{policy}: expected {expected} kernels before the output copy')
+            runs.append(native(code))
+        rng = random.Random(411)
+        data = (ct.c_float * size)(*(rng.uniform(-1, 1) for _ in range(size)))
+        output = (ct.c_float * size)()
+        pointers = ct.POINTER(ct.c_float) * 1
+        base, selected = benchmark(layout, runs[0], runs[1], size, pointers(data), pointers(output), [output])
+        print(f'{layout}: identical outputs, median ns/element: copy={1e9/base:.3f} '
+              f'symbolic={1e9/selected:.3f} speedup={selected/base:.2f}x')
+
+
 def experiment(root, mode, full_step=None):
     # Keep each product's scratch inputs fixed across all of its candidates.
     rng = random.Random(411)

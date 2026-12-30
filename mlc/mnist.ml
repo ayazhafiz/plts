@@ -79,6 +79,17 @@ let experiment stage =
 
 let () =
   match Array.to_list Sys.argv with
+  | [ _; "reshape"; layout; policy ] ->
+      let open Tensor in
+      let x = Scalar.input 0 in
+      let shape, src = match layout with
+        | "pixels" -> [10;28;28;1], Movement.permute x [0;2;1;3]
+        | "channels" -> [10;13;13;4], Movement.permute x [0;3;1;2]
+        | _ -> invalid_arg layout in
+      let n = numel shape in
+      let g = check [|shape|] [relu (Movement.reshape src [10;n/10])] in
+      let _, p, plan = Loops.plan ~symbolic:(policy = "symbolic") g in
+      Printf.printf "%d %d\n%s" n (List.length p.kernels) (Loops.emit ~plan p)
   | [ _; "cnn" ] ->
       let open Movement in
       let lr = 0.005 in

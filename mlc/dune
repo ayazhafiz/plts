@@ -9,7 +9,7 @@
 (library
  (name scalar_lab)
  (wrapped false)
- (modules scalar tensor tensor_c c_runner loops schedule digits tune movement)
+ (modules scalar tensor tensor_c c_runner loops schedule digits tune movement index)
  (preprocess (pps mlc_dbg ppx_deriving.show ppx_deriving.map ppx_deriving.fold)))
 
 (library
