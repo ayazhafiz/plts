@@ -75,31 +75,12 @@ let best_tile t t' = if compare_tiles t t' > 0 then t else t'
 
 (* 6B: [measure] returns images per second. Higher is better. *)
 let best ~(measure : tile -> float) (tiles : tile list) : tile =
-  match tiles with
-  | [] -> invalid_arg "empty tiles"
-  | first :: rest ->
-      List.fold_left
-        (fun (m', t') t -> best_tile (measure t, t) (m', t'))
-        (measure first, first)
-        rest
-      |> snd
+  Search.best ~key:Fun.id ~measure tiles
 
 (* 6C: explore one doubling per edge. Keep the best tile across all rounds. *)
 let beam ~(width : int) ~(measure : tile -> float) (tiles : tile list) : tile =
-  if width < 1 then invalid_arg "invalid width";
-  let score t = (measure t, t) in
-  let children (_, (r, c)) = [ (r * 2, c); (r, c * 2) ] in
-  let rec go parents best =
-    let next =
-      List.concat_map children parents
-      |> List.sort_uniq compare
-      |> List.filter (fun t -> List.mem t tiles)
-      |> List.map score |> List.sort compare_tiles
-      (* max score first *)
-      |> List.rev
-      |> List.take width
-    in
-    match next with [] -> best | best' :: _ -> go next (best_tile best' best)
+  let children (r, c) =
+    [ (r * 2, c); (r, c * 2) ] |> List.filter (fun t -> List.mem t tiles)
   in
-  let start = score (1, 1) in
-  go [ start ] start |> snd
+  if width < 1 then invalid_arg "invalid width";
+  Search.beam ~width ~key:Fun.id ~children ~measure (1, 1)
