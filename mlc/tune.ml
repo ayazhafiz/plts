@@ -64,13 +64,6 @@ let candidates ~(rows : int) ~(cols : int) ~(budget : int) : tile list =
   in
   List.filter (fun (r, c) -> r <= budget / c) cands
 
-let compare_tiles (m, t) (m', t') =
-  if m < m' then -1
-  else if m > m' then 1
-  else compare t' t (* lexicographical order; smallest wins *)
-
-let best_tile t t' = if compare_tiles t t' > 0 then t else t'
-
 (* 6B: [measure] returns images per second. Higher is better. *)
 let best ~(measure : tile -> float) (tiles : tile list) : tile =
   Search.best ~key:Fun.id ~measure tiles
@@ -80,5 +73,4 @@ let beam ~(width : int) ~(measure : tile -> float) (tiles : tile list) : tile =
   let children (r, c) =
     [ (r * 2, c); (r, c * 2) ] |> List.filter (fun t -> List.mem t tiles)
   in
-  if width < 1 then invalid_arg "invalid width";
   Search.beam ~width ~key:Fun.id ~children ~measure (1, 1)
