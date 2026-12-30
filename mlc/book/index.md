@@ -13,6 +13,7 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 | [6A · Candidates](./6.md#6a) | Which tile shapes are worth compiling? |
 | [6B · Grid search](./6.md#6b) | Which correct program ran fastest? |
 | [6C · Beam search](./6.md#6c) | Which programs can we afford to skip? |
+| [6D · Generic search](./6.md#6d) | When do two paths reach the same program? |
 
 ## Chapter 5 · Scheduling
 

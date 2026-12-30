@@ -1,3 +1,16 @@
+(* 6D: move the search logic from 6B/6C here. Keep the tile-specific
+   entry points below for MNIST, delegating to this module. *)
+module Search = struct
+  let best ~(key : 'a -> 'key) ~(measure : 'a -> float) (states : 'a list) : 'a =
+    let _ = key, measure, states in
+    failwith "6D: Search.best"
+
+  let beam ~width ~(key : 'a -> 'key) ~(children : 'a -> 'a list)
+      ~(measure : 'a -> float) (start : 'a) : 'a =
+    let _ = (width : int), key, children, measure, start in
+    failwith "6D: Search.beam"
+end
+
 type tile = int * int
 
 (* 6A: exact power-of-two tiles, at most [budget] live output sums. *)

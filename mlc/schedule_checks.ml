@@ -109,6 +109,22 @@ let race search scores expected visited =
   Alcotest.(check (pair int int)) "winner" expected winner;
   Alcotest.check tiles "measured tiles" (List.sort compare visited) (List.sort compare !seen)
 
+(* Different paths can name the same schedule. Only its name affects timing. *)
+let search_graph width graph expected visited =
+  let lookup name = List.assoc name graph in
+  let seen = ref [] in
+  let measure (_, name) =
+    if List.mem name !seen then Alcotest.failf "timed %s twice" name;
+    seen := name :: !seen;
+    fst (lookup name)
+  in
+  let children (path, name) =
+    List.map (fun child -> name :: path, child) (snd (lookup name))
+  in
+  let _, winner = Tune.Search.beam ~width ~key:snd ~measure ~children ([], "S") in
+  Alcotest.(check string) "winning schedule" expected winner;
+  Alcotest.(check (list string)) "timed keys" visited (List.sort compare !seen)
+
 let cases = [
   "5A", [
     test "non-self-inverse cycle moves all three views" (fun () ->
@@ -206,5 +222,27 @@ let cases = [
         race (Tune.beam ~width:1) [((2,1),5.);((1,1),1.);((1,2),5.);((4,1),9.);((8,8),20.)]
           (1,2) [1,1;1,2;2,1]);
     test "invalid width" (fun () -> invalid "width=0" (fun () ->
-        Tune.beam ~width:0 ~measure:(Fun.const 1.) [1,1])) ]
+        Tune.beam ~width:0 ~measure:(Fun.const 1.) [1,1])) ];
+  "6D", [
+    test "grid: distinct keys, first representative, ties by key" (fun () ->
+        let seen = ref [] in
+        let measure (path, _) = seen := path :: !seen; 7. in
+        let winner = Tune.Search.best ~key:snd ~measure [0,"B"; 2,"A"; 1,"A"] in
+        Alcotest.(check (pair int string)) "first A" (2,"A") winner;
+        ints "timed paths" [0;2] (List.sort compare !seen));
+    test "grid: empty input" (fun () -> invalid "no states" (fun () ->
+        Tune.Search.best ~key:String.length ~measure:(Fun.const 1.) []));
+    test "beam: swapping twice returns to the start" (fun () ->
+        search_graph 1 ["S",(9.,["A"]); "A",(2.,["S"])] "S" ["A";"S"]);
+    test "beam: two paths reach D, then D improves on the start" (fun () ->
+        search_graph 2 ["S",(9.,["A";"B"]); "A",(2.,["D"]); "B",(3.,["D"]);
+                        "D",(12.,[])] "D" ["A";"B";"D";"S"]);
+    test "beam: a pruned key cannot reenter through a later round" (fun () ->
+        search_graph 1 ["S",(1.,["B";"A"]); "A",(4.,["B"]); "B",(4.,["C"]);
+                        "C",(12.,[])] "A" ["A";"B";"S"]);
+    test "beam: tied scores across rounds use keys, not paths" (fun () ->
+        search_graph 1 ["S",(3.,["A"]); "A",(3.,[])] "A" ["A";"S"]);
+    test "beam: reject negative width before timing" (fun () ->
+        invalid "width=-1" (fun () -> Tune.Search.beam ~width:(-1) ~key:Fun.id
+            ~children:(Fun.const []) ~measure:(fun _ -> Alcotest.fail "timed start") "S")) ]
 ]
