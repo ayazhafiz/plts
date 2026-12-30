@@ -151,7 +151,9 @@ let refine ~measure (initial : choices) =
     | Blocked _ ->
         (* Change only this destination in [plan], not [initial]. That
            keeps Node 8 greedy when we reach Node 3 in the example. *)
-        let replace ((tag, _) as entry) = if tag = dst then (tag, Greedy) else entry in
+        let replace ((tag, _) as entry) =
+          if tag = dst then (tag, Greedy) else entry
+        in
         let trial = List.map replace plan in
         let rate = measure trial in
         if rate > score then (rate, trial) else best
