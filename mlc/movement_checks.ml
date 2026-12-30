@@ -113,7 +113,18 @@ let cases = [
       unary [2;2;3;1] (reshape x [2;6]) [2;6] (seq 12));
     test "singleton to scalar" (fun () -> unary [1;1] (reshape x []) [] [|1.|]);
     test "zero extent" (fun () -> reject [2] (fun x -> reshape x [0;2]));
-    test "target volume overflow" (fun () -> reject [1] (fun x -> reshape x [max_int;max_int])) ];
+    test "target volume overflow" (fun () -> reject [1] (fun x -> reshape x [max_int;max_int]));
+    test "copy writes a matrix but returns a vector" (fun () ->
+      let y = reshape (transpose x) [6] in
+      let p = Loops.lower (check [|[2;3]|] [y]) in
+      match p.kernels, p.outputs with
+      | [k], [(shape, result)] ->
+          Tensor_checks.dims "copy loop axes" [3;2] k.iter_axes;
+          Tensor_checks.dims "copy write strides" [2;1] k.dst.strides;
+          Tensor_checks.dims "result shape" [6] shape;
+          Tensor_checks.dims "result read strides" [1] result.strides;
+          Alcotest.(check bool) "read from the copy" true (result.base = k.dst.base)
+      | _ -> Alcotest.fail "expected one copy kernel and one output") ];
   "7B2", [
     test "quotient and remainder address six distinct elements" (fun () ->
       let open Index in
