@@ -65,19 +65,14 @@ let emit (graph : checked) =
           let rec go iter_vars shap : unit =
             match shap with
             | [] ->
-                let vars = List.rev iter_vars in
                 let src_strides = strides src in
                 let dst_strides = strides (graph.shape e.id) in
-                let combine vars strides =
-                  List.map2
-                    (fun v s -> Printf.sprintf "%s * %d" v s)
-                    vars strides
-                  |> String.concat " + "
-                in
-                line "%s%s[%s] = %s[%s];"
+                let vars = List.rev iter_vars in
+                let dst_vars = List.map (List.nth vars) order in
+                line "%s%s = %s;"
                   (indent (List.length vars))
-                  dst (combine vars src_strides) (name a)
-                  (combine (List.map (List.nth vars) order) dst_strides)
+                  (Loops.C.access ~indices:dst_vars dst dst_strides)
+                  (Loops.C.access ~indices:vars (name a) src_strides)
             | s :: shape ->
                 let l = List.length iter_vars in
                 let iterv = "i" ^ string_of_int l in
