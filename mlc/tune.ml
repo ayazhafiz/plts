@@ -16,9 +16,9 @@ let candidates ~(rows : int) ~(cols : int) ~(budget : int) : tile list =
   List.filter (fun (r, c) -> r <= budget / c) cands
 
 let compare_tiles (m, t) (m', t') =
-  if m' > m then 1 else if m' < m then -1 else compare t t'
+  if m < m' then -1 else if m > m' then 1 else compare t' t
 
-let best_tile t t' = if compare t t' == 1 then t else t'
+let best_tile t t' = if compare_tiles t t' > 0 then t else t'
 
 (* 6B: [measure] returns images per second. Higher is better. *)
 let best ~(measure : tile -> float) (tiles : tile list) : tile =
