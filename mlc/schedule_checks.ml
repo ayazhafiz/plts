@@ -186,7 +186,11 @@ let cases = [
         Alcotest.check tiles "8x5, budget 8" [1,1;2,1;4,1;8,1]
           (List.sort compare (Tune.candidates ~rows:8 ~cols:5 ~budget:8)));
     test "no zero-sized tiles" (fun () ->
-        Alcotest.check tiles "zero budget" [] (Tune.candidates ~rows:2 ~cols:8 ~budget:0)) ];
+        Alcotest.check tiles "zero budget" [] (Tune.candidates ~rows:2 ~cols:8 ~budget:0));
+    test "overflowing tile areas cannot sneak under budget" (fun () ->
+        let side = 1 lsl (Sys.int_size / 2) in
+        Alcotest.check tiles "only 1x1 fits one accumulator" [1,1]
+          (Tune.candidates ~rows:side ~cols:side ~budget:1)) ];
   "6B", [test "maximize throughput, not the last measurement" (fun () ->
         race Tune.best [((1,1),3.);((1,2),9.);((2,1),5.)] (1,2) [1,1;1,2;2,1]);
     test "lexicographically smallest tile wins ties" (fun () ->
