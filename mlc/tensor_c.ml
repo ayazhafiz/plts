@@ -89,7 +89,26 @@ let emit (graph : checked) =
           line "    for (size_t j = 0; j < %d; ++j)" n;
           line "      for (size_t k = 0; k < %d; ++k)" k;
           line "        %s[i * %d + j] += %s[i * %d + k] * %s[k * %d + j];" dst
-            n (name a) k (name b) n)
+            n (name a) k (name b) n
+      | Reshape (a, _dst_shape) ->
+          let src_shape = graph.shape a.id in
+          let rec go iter_vars shap : unit =
+            match shap with
+            | [] ->
+                let strides = strides src_shape in
+                let vars = List.rev iter_vars in
+                line "%s%s = %s;"
+                  (indent (List.length vars))
+                  (Loops.C.access ~indices:vars dst strides)
+                  (Loops.C.access ~indices:vars (name a) strides)
+            | s :: shape ->
+                let l = List.length iter_vars in
+                let iterv = "i" ^ string_of_int l in
+                line "%sfor (size_t %s = 0; %s < %d; ++%s)" (indent l) iterv
+                  iterv s iterv;
+                go (iterv :: iter_vars) shape
+          in
+          go [] src_shape)
     nodes;
   List.iteri
     (fun i e ->

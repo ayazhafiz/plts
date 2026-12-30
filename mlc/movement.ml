@@ -4,7 +4,6 @@ open Scalar
 open Tensor
 
 let permute (e : expr) (perms : int list) : expr = reify @@ Permute (e, perms)
-let reshape (_ : expr) (_ : shape) : expr = failwith "7B: reshape"
 let slice (_ : expr) (_ : (int * int) list) : expr = failwith "7C: slice"
 let pad (_ : expr) (_ : (int * int) list) : expr = failwith "7C: pad"
 let reduce (_ : expr) ~axes:(_ : int list) : expr = failwith "7D: reduce"

@@ -34,37 +34,6 @@ type view = { base : tag; strides : int list } [@@deriving show]
         @ (2, 0) we have 3
 *)
 
-(** return the memory access and view for a singular expression. *)
-let view (c : checked) (e : expr) : view =
-  let rec go { id; op } =
-    match op with
-    | Slot _ | Const _
-    | Add (_, _)
-    | Mul (_, _)
-    | Relu _ | Positive _
-    | Matmul (_, _)
-    | Sum_to _ ->
-        { base = id; strides = strides (c.shape id) }
-    | Permute (m, order) ->
-        let { base; strides } = go m in
-        let strides = List.map (List.nth strides) order in
-        { base; strides }
-    | Expand (src, dst) ->
-        (* 
-        dst ~ [3 x 2 x 5 x 4], strides = [40 x 20 x 4 x 1]
-        src ~ [    2 x 1 x 4], strides = [      4 x 4 x 1]
-        Note that we have no 4th dimension in strides, so the first becomes 0
-        We no longer have 5 rows, we only have 1 row, so we actually don't want to
-        move along rows anymore either, as each row should be duplicated for the 5
-        in large.
-        So the result is [0 x 4 x 0 x 1]
-       *)
-        let { base; strides } = go src in
-        let small = c.shape src.id in
-        { base; strides = broadcast_strides ~small ~strides ~large:dst }
-  in
-  go e
-
 (* 3C: replace unit with your IR. Extend lowering and emission in 3E. *)
 type 'v expr =
   | Load of 'v
@@ -92,61 +61,113 @@ type program = { kernels : kernel list; outputs : (shape * view) list }
 let lower ?(symbolic = false) (g : checked) : program =
   if symbolic then failwith "7B5: lower symbolic addresses";
   let topo, _ = schedule g.roots in
-  let load e = Load (view g e) in
-  let lower_expr (e : Scalar.expr) : kernel option =
-    let dst = view g e in
+  (* how to view kernel results in subsequent kernels *)
+  let views = Hashtbl.create 64 in
+  let view e = Hashtbl.find views e.id in
+
+  let load e = Load (view e) in
+
+  let lower_expr (e : Scalar.expr) : view * kernel option =
     let dst_shape = g.shape e.id in
-    let pointwise expr =
+    (* dense, materialized view *)
+    let dst = { base = e.id; strides = strides dst_shape } in
+    let materialize expr =
       Some { dst; dst_shape; iter_axes = dst_shape; expr; mode = Store }
     in
-    match e.op with
-    | Slot _ | Permute _ | Expand _ -> None
-    | Const f -> pointwise (Const f)
-    | Add (m, n) -> pointwise (Add (load m, load n))
-    | Mul (m, n) -> pointwise (Mul (load m, load n))
-    | Matmul (a, b) ->
-        (*
-        a ~ [m x n], b ~ [n x o]
-        c ~ [m x o]
-        for i in 0..m
-          for j in 0..o
-            c[i*o + j] = 0
-            for k in 0..n
-              c[i*o + j] += a[i*n + k] * b[k*o + j]
-        *)
-        let m, n, o =
-          match (g.shape a.id, g.shape b.id) with
-          | [ m; n ], [ n'; o ] when n = n' -> (m, n, o)
-          | _ -> failwith "not supported"
-        in
-        let iter_axes = [ m; o; n ] in
-        let dst = { dst with strides = [ o; 1; 0 ] } in
-        let a = view g a and b = view g b in
-        let a =
-          match a.strides with
-          | [ a0; a1 ] -> { a with strides = [ a0; 0; a1 ] }
-          | _ -> assert false
-        in
-        let b =
-          match b.strides with
-          | [ b0; b1 ] -> { b with strides = [ 0; b1; b0 ] }
-          | _ -> assert false
-        in
-        let expr = Mul (Load a, Load b) in
-        Some { dst; dst_shape; iter_axes; expr; mode = Accumulate }
-    | Relu m -> pointwise (Relu (load m))
-    | Positive m -> pointwise (Positive (load m))
-    | Sum_to (m, _) ->
-        let iter_axes = g.shape m.id in
-        let strides =
-          broadcast_strides ~small:dst_shape ~strides:dst.strides
-            ~large:iter_axes
-        in
-        let dst = { dst with strides } in
-        Some { dst; dst_shape; iter_axes; expr = load m; mode = Accumulate }
+    let view_result_as, kernel =
+      match e.op with
+      | Slot _ -> (dst, None)
+      | Permute (x, order) ->
+          let v = view x in
+          ({ v with strides = List.map (List.nth v.strides) order }, None)
+      | Expand (src, dst) ->
+          (* 
+            dst ~ [3 x 2 x 5 x 4], strides = [40 x 20 x 4 x 1]
+            src ~ [    2 x 1 x 4], strides = [      4 x 4 x 1]
+            Note that we have no 4th dimension in strides, so the first becomes 0
+            We no longer have 5 rows, we only have 1 row, so we actually don't want to
+            move along rows anymore either, as each row should be duplicated for the 5
+            in large.
+            So the result is [0 x 4 x 0 x 1]
+           *)
+          let small_view = view src in
+          let small = g.shape src.id in
+          let strides =
+            broadcast_strides ~small ~strides:small_view.strides ~large:dst
+          in
+          ({ small_view with strides }, None)
+      | Const f -> (dst, materialize (Const f))
+      | Add (m, n) -> (dst, materialize (Add (load m, load n)))
+      | Mul (m, n) -> (dst, materialize (Mul (load m, load n)))
+      | Matmul (a, b) ->
+          (*
+            a ~ [m x n], b ~ [n x o]
+            c ~ [m x o]
+            for i in 0..m
+              for j in 0..o
+                c[i*o + j] = 0
+                for k in 0..n
+                  c[i*o + j] += a[i*n + k] * b[k*o + j]
+          *)
+          let m, n, o =
+            match (g.shape a.id, g.shape b.id) with
+            | [ m; n ], [ n'; o ] when n = n' -> (m, n, o)
+            | _ -> failwith "not supported"
+          in
+          let iter_axes = [ m; o; n ] in
+          let dst = { dst with strides = [ o; 1; 0 ] } in
+          let a = view a and b = view b in
+          let a =
+            match a.strides with
+            | [ a0; a1 ] -> { a with strides = [ a0; 0; a1 ] }
+            | _ -> assert false
+          in
+          let b =
+            match b.strides with
+            | [ b0; b1 ] -> { b with strides = [ 0; b1; b0 ] }
+            | _ -> assert false
+          in
+          let expr = Mul (Load a, Load b) in
+          (dst, Some { dst; dst_shape; iter_axes; expr; mode = Accumulate })
+      | Relu m -> (dst, materialize (Relu (load m)))
+      | Positive m -> (dst, materialize (Positive (load m)))
+      | Sum_to (m, _) ->
+          let iter_axes = g.shape m.id in
+          let strides =
+            broadcast_strides ~small:dst_shape ~strides:dst.strides
+              ~large:iter_axes
+          in
+          let dst = { dst with strides } in
+          ( dst,
+            Some { dst; dst_shape; iter_axes; expr = load m; mode = Accumulate }
+          )
+      | Reshape (src, shape) ->
+          let src_shape = g.shape src.id in
+          let v = view src in
+          (* The view is dense if its strides match the canonical row-major
+          strides of its logical shape. We can then reshape without copying. *)
+          let is_dense = v.strides = strides src_shape in
+          if is_dense then ({ v with strides = strides shape }, None)
+          else
+            (* we need to materialize the buffer *)
+            let expr = Load v in
+            (* write in row-major order from the source *)
+            let iter_axes = src_shape in
+            let dst = { dst with strides = strides src_shape } in
+            let k = { dst; dst_shape; iter_axes; expr; mode = Store } in
+            (dst, Some k)
+    in
+    (view_result_as, kernel)
   in
-  let kernels = List.filter_map lower_expr topo in
-  let outputs = List.map (fun e -> (g.shape e.id, view g e)) g.roots in
+  let kernels =
+    List.filter_map
+      (fun e ->
+        let v, kernel = lower_expr e in
+        Hashtbl.add views e.id v;
+        kernel)
+      topo
+  in
+  let outputs = List.map (fun e -> (g.shape e.id, view e)) g.roots in
   { kernels; outputs }
 
 let steps ({ kernels; _ } : program) : step list =

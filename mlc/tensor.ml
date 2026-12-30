@@ -9,6 +9,7 @@ let relu a = reify (Relu a)
 let positive a = reify (Positive a)
 let expand a dst = reify (Expand (a, dst))
 let sum_to a dst = reify (Sum_to (a, dst))
+let reshape e shape = reify @@ Reshape (e, shape)
 
 (* 2A: contiguous, row-major storage. [] is a scalar. *)
 let checked_product size d =
@@ -73,6 +74,9 @@ let infer_op (inputs : shape array) (e : shape op) : shape =
     | Sum_to (src, dst) ->
         if not (can_expand dst src) then error "cannot sum_to";
         dst
+    | Reshape (e, shape) ->
+        if numel e <> numel shape then error "shape sizes don't match";
+        shape
   in
   (try ignore (numel dst)
    with Invalid_argument reason ->
@@ -185,6 +189,7 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
       iter_broadcast ~small:dst_shape ~large:src_shape (fun dst_i src_i ->
           r.(dst_i) <- r.(dst_i) +. src_buf.(src_i));
       r
+  | Reshape ((_, a), _) -> a
 
 let eval bindings { roots; shape } =
   let value =
@@ -214,6 +219,7 @@ let gradient (inputs : shape array) (loss : expr) ~(wrt : expr list) : expr list
     | Positive _ -> () (* positive is effectively constant *)
     | Expand (x, _) -> add_grad x.id @@ sum_to dl_de (checked.shape x.id)
     | Sum_to (x, _) -> add_grad x.id @@ expand dl_de (checked.shape x.id)
+    | Reshape (x, _) -> add_grad x.id @@ reshape dl_de (checked.shape x.id)
     | Slot _ | Const _ | Add _ | Mul _ -> assert false
   in
 

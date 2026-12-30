@@ -9,6 +9,7 @@ type 'a op =
   | Mul of 'a * 'a
   | Matmul of 'a * 'a
   | Permute of 'a * int list
+  | Reshape of 'a * int list
   | Relu of 'a
   | Positive of 'a
   | Expand of 'a * int list
@@ -57,7 +58,8 @@ let eval (inp : float array) (e : expr) : float =
     | Const c -> c
     | Add (a, b) -> a +. b
     | Mul (a, b) -> a *. b
-    | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _ ->
+    | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _
+    | Reshape _ ->
         invalid_arg "use Tensor.eval for tensor operations"
   in
   memo_fold apply e
@@ -69,7 +71,12 @@ let reverse_topo roots =
     if not (Hashtbl.mem visited e.id) then (
       (match e.op with
       | Slot _ | Const _ -> ()
-      | Permute (a, _) | Relu a | Positive a | Expand (a, _) | Sum_to (a, _) ->
+      | Permute (a, _)
+      | Relu a
+      | Positive a
+      | Expand (a, _)
+      | Sum_to (a, _)
+      | Reshape (a, _) ->
           walk a
       | Add (a, b) | Mul (a, b) | Matmul (a, b) ->
           walk a;
@@ -112,7 +119,8 @@ let reverse ~zero ~pullback (l : expr) ~(wrt : expr list) : expr list =
             (*dl/da = dl/de * de/da; de/da = d/da (a*b) = b*)
             add_grad a.id (mul b dl_de);
             add_grad b.id (mul a dl_de)
-        | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _ ->
+        | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _
+        | Reshape _ ->
             pullback ~add_grad e dl_de);
         go rest
   in
@@ -210,7 +218,8 @@ let emit_c (roots : expr list) : string =
     | Const f -> fprintf ppf "%h" f
     | Add (m, n) -> fprintf ppf "%a + %a" ident m.id ident n.id
     | Mul (m, n) -> fprintf ppf "%a * %a" ident m.id ident n.id
-    | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _ ->
+    | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _
+    | Reshape _ ->
         invalid_arg "tensor loops are not implemented in the scalar backend"
   in
   let pp_expr ppf e = fprintf ppf "float %a = %a;" ident e.id op e.op in

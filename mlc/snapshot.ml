@@ -12,6 +12,7 @@ let counts graphs =
     | Positive _ -> "Positive"
     | Expand _ -> "Expand"
     | Sum_to _ -> "Sum_to"
+    | Reshape _ -> "Reshape"
   in
   let rows = Hashtbl.create 16 in
   List.iteri
@@ -50,8 +51,14 @@ let ir ?shape inputs outputs roots =
       | Permute (a, [ 1; 0 ]) -> "transpose " ^ a
       | Permute (a, order) ->
           "permute " ^ a
-          ^ Printf.sprintf " %s"
-              (String.concat "," (List.map string_of_int order))
+          ^ Printf.sprintf " %s ["
+              (String.concat "; " (List.map string_of_int order))
+          ^ "]"
+      | Reshape (a, shape) ->
+          "reshape " ^ a
+          ^ Printf.sprintf " %s ["
+              (String.concat "; " (List.map string_of_int shape))
+          ^ "]"
       | Relu a -> "relu " ^ a
       | Positive a -> "positive " ^ a
       | Expand (a, dims) | Sum_to (a, dims) ->

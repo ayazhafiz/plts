@@ -200,8 +200,7 @@ let planned g =
   let unique = List.sort_uniq Int.compare (List.map snd plan) in
   observe "3G  %d → %d kernels, %d buffers\n" before after (List.length unique);
   yes "XOR eliminates at least one store" (after < before);
-  yes "XOR reuses at least one buffer"
-    (List.length unique < after);
+  yes "XOR reuses at least one buffer" (List.length unique < after);
   inspect optimized plan
 
 let reuse =
