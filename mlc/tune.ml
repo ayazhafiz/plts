@@ -21,12 +21,10 @@ module Search = struct
     match states with
     | [] -> invalid_arg "empty states"
     | first :: rest ->
-        let seen = Hashtbl.create 16 in
         let process best st =
           let st = measure st |> Option.value ~default:best in
           best_state key st best
         in
-        Hashtbl.add seen (key first) ();
         List.fold_left process (Option.get @@ measure first) rest |> snd
 
   let beam ~width ~(key : 'a -> 'key) ~(children : 'a -> 'a list)
