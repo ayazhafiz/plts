@@ -26,6 +26,7 @@ Only update writes snapshots. File paths are relative to your current directory.
     formatter_class=argparse.RawDescriptionHelpFormatter,
 )
 commands = parser.add_subparsers(dest="command", required=True)
+commands.add_parser("setup", help="install the course OCaml toolchain in the local opam switch")
 commands.add_parser("list", help="list labs and case numbers")
 digits = commands.add_parser("mnist", help="inspect, benchmark or train the MNIST model")
 digits.add_argument("mode", choices=["preview", "c", "asm", "bench", "tune", "overfit", "train", "test", "student"])
@@ -114,6 +115,19 @@ def run(exe, *argv):
         command.append("--color=always" if color else "--color=never")
     return subprocess.run(command, cwd=root, check=False).returncode
 
+
+if args.command == "setup":
+    if not shutil.which("opam"):
+        sys.exit("Install opam and run `opam init` first: https://opam.ocaml.org/doc/Install.html")
+    compiler = "ocaml-base-compiler.5.5.2"
+    subprocess.run(["opam", "update"], cwd=root, check=True)
+    if not (root / "_opam").exists():
+        subprocess.run(["opam", "switch", "create", ".", compiler, "--no-install"], cwd=root, check=True)
+    packages = ["dune", "alcotest", "ppx_deriving", "ppxlib", "batteries", "ocaml-lsp-server"]
+    subprocess.run(["opam", "install", "--switch=.", "--update-invariant", compiler, *packages],
+                   cwd=root, check=True)
+    print('From the PLTS root, run: eval "$(opam env --switch=. --set-switch)"')
+    sys.exit(0)
 
 if args.command == "runtime":
     tests = [f'training_checks.Lab{args.lab}'] if args.lab else ['training_checks']

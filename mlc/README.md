@@ -10,13 +10,15 @@ From the PLTS root, run `./mlc/run check 2B` with your lab ID to test the lab an
 
 For Chapter 2 open [tensor.ml](tensor.ml). Each lab prints observations after the test summary. 2B checks the [typed matrix snapshot](test/tensor/typed.mlc). 2F compares the interpreter and compiled C against Chapter 0. See the [XOR snapshot](test/tensor/xor.mlc) for all nine outputs.
 
-From the PLTS root on that branch, use an OCaml 4.14+ switch with Dune and Alcotest. Open [scalar.ml](scalar.ml) beside 1A. For 1D and the snapshots install `cc` (Clang or GCC); the checks compile and run your generated C99.
+From the PLTS root on that branch, use [opam](https://opam.ocaml.org/doc/Install.html) to set up the course. `setup` creates or upgrades the repository's local `_opam` switch to OCaml 5.5.2 and installs the lab dependencies and OCaml language server. Review opam's proposed changes if you already have a local switch. Other switches are unaffected. Chapter 6 uses `List.take`, available since OCaml 5.3.
 
 ```sh
-opam install dune alcotest ppx_deriving ppxlib batteries
-eval $(opam env)
+./mlc/run setup
+eval "$(opam env --switch=. --set-switch)"
 ./mlc/run test 1A
 ```
+
+In a new shell, repeat the `eval` line before launching Neovim or running labs. Open [scalar.ml](scalar.ml) beside 1A. For 1D and the snapshots install `cc` (Clang or GCC); the checks compile and run your generated C99.
 
 Use `./mlc/run list` to see all IDs, `./mlc/run test 1` for the scalar compiler labs, and `./mlc/run test 0` for your references in [line.ml](line.ml) and [network.ml](network.ml). Without a selector, `test` and `check` include unfinished labs.
 

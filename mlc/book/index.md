@@ -82,15 +82,15 @@ Start with [1A · Evaluate a shared program](./1.md#1a) beside `mlc/scalar.ml`. 
 
 ## Chapter 0 · Training by hand
 
-Open `mlc/line.ml` beside [0A · Score a prediction](./0.md#0a). From the PLTS root:
+Open `mlc/line.ml` beside [0A · Score a prediction](./0.md#0a). [Set up opam](https://opam.ocaml.org/doc/Install.html) first. From the PLTS root, run `setup` once to create or upgrade the local OCaml switch. Run the `eval` line in each new shell before starting your editor or the labs.
 
 ```sh
-opam install dune alcotest ppx_deriving ppxlib batteries
-eval $(opam env)
+./mlc/run setup
+eval "$(opam env --switch=. --set-switch)"
 dune exec mlc/check.exe -- test 0A
 ```
 
-Use an existing OCaml switch or [set up opam](https://opam.ocaml.org/doc/Install.html) first. The shared branch contains your completed Chapter 0 implementation. Run `dune exec mlc/check.exe -- test 0` to check it independently of unfinished compiler labs.
+The shared branch contains your completed Chapter 0 implementation. Run `dune exec mlc/check.exe -- test 0` to check it independently of unfinished compiler labs.
 
 | Sitting | Exercise | Evidence to keep |
 | --- | --- | --- |
