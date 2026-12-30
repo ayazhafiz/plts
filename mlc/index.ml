@@ -8,7 +8,7 @@ type t =
   | Mod of t * int
 [@@deriving show]
 
-let valid_down d = if d <= 0 then invalid_arg "must be >0"
+let valid_denom d = if d <= 0 then invalid_arg "must be >0"
 
 let eval (ns : int list) (t : t) : int =
   let rec go = function
@@ -17,10 +17,10 @@ let eval (ns : int list) (t : t) : int =
     | Add (x, y) -> go x + go y
     | Scale (x, n) -> go x * n
     | Div (x, n) ->
-        valid_down n;
+        valid_denom n;
         go x / n
     | Mod (x, n) ->
-        valid_down n;
+        valid_denom n;
         go x mod n
   in
   go t
@@ -33,10 +33,10 @@ let emit (vs : string list) (t : t) : string =
     | Add (x, y) -> sprintf "(%s + %s)" (go x) (go y)
     | Scale (x, n) -> sprintf "(%s * %d)" (go x) n
     | Div (x, n) ->
-        valid_down n;
+        valid_denom n;
         sprintf "(%s / %d)" (go x) n
     | Mod (x, n) ->
-        valid_down n;
+        valid_denom n;
         sprintf "(%s %% %d)" (go x) n
   in
   go t
