@@ -62,7 +62,10 @@ let infer_op (inputs : shape array) (e : shape op) : shape =
             (Printf.sprintf "left columns (%d) must equal right rows (%d)" j j');
         [ i; k ]
     | Matmul _ -> error "expected two rank-2 matrices"
-    | Permute (k, o) -> List.map (fun i -> List.nth k i) o
+    | Permute (k, o) ->
+        if List.sort compare o <> List.init (List.length k) Fun.id then
+          error "bad permutation";
+        List.map (fun i -> List.nth k i) o
     | Relu m | Positive m -> m
     | Expand (src, dst) ->
         if not (can_expand src dst) then error "cannot expand";
@@ -164,16 +167,21 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
       done;
       r
   | Matmul _ -> invalid_arg "Matmul is 2D"
-  | Permute ((([ m; n ] as src), a), [ 1; 0 ]) ->
-      (* [1 2 3; 4 5 6] -> [1 4; 2 5; 3 6] *)
-      let r = Array.make (m * n) 0. in
-      for i = 0 to m - 1 do
-        for j = 0 to n - 1 do
-          r.(offset dst [ j; i ]) <- a.(offset src [ i; j ])
-        done
-      done;
+  | Permute ((src, a), order) ->
+      let r = Array.make (numel src) 0. in
+      let rec go acc iter_axes =
+        match iter_axes with
+        | [] ->
+            let vars = List.rev acc in
+            let dst_vars = List.map (List.nth vars) order in
+            r.(offset dst dst_vars) <- a.(offset src vars)
+        | m :: rest ->
+            for i = 0 to m - 1 do
+              go (i :: acc) rest
+            done
+      in
+      go [] src;
       r
-  | Permute _ -> invalid_arg "Transpose is 2D"
   | Relu (_, a) -> Array.map (fun n -> if n < 0. then 0. else n) a
   | Positive (_, a) -> Array.map (fun n -> if n <= 0. then 0. else 1.) a
   | Expand ((src_shape, src_buf), dst_shape) ->
