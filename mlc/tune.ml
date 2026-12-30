@@ -35,24 +35,20 @@ let best ~(measure : tile -> float) (tiles : tile list) : tile =
 
 (* 6C: explore one doubling per edge. Keep the best tile across all rounds. *)
 let beam ~(width : int) ~(measure : tile -> float) (tiles : tile list) : tile =
-  match tiles with
-  | [] -> invalid_arg "empty tiles"
-  | first :: _ ->
-      let is_valid =
-        let tbl = Hashtbl.create (List.length tiles) in
-        List.iter (fun t -> Hashtbl.add tbl t ()) tiles;
-        fun tile -> Hashtbl.mem tbl tile
-      in
-      let go tiles best =
-        let cands =
-          List.map (fun t -> (measure t, t)) tiles
-          |> List.sort compare_tiles |> List.rev |> List.take width
-        in
-        let _best = List.fold_left best_tile best cands in
-        let _next =
-          List.map (fun (_, (r, c)) -> [ (r * 2, c); (r, c * 2) ]) cands
-          |> List.flatten |> List.filter is_valid
-        in
-        failwith "TODO: 6C"
-      in
-      go [ first ] (measure first, first)
+  if width < 1 then invalid_arg "invalid width";
+  let score t = (measure t, t) in
+  let children (_, (r, c)) = [ (r * 2, c); (r, c * 2) ] in
+  let rec go parents best =
+    let next =
+      List.concat_map children parents
+      |> List.sort_uniq compare
+      |> List.filter (fun t -> List.mem t tiles)
+      |> List.map score |> List.sort compare_tiles
+      (* max score first *)
+      |> List.rev
+      |> List.take width
+    in
+    match next with [] -> best | best' :: _ -> go next (best_tile best' best)
+  in
+  let start = score (1, 1) in
+  go [ start ] start |> snd
