@@ -72,44 +72,44 @@ let lower ?(symbolic = false) (g : checked) : program =
     (* dense, materialized view *)
     let result = { base = e.id; strides = strides dst_shape } in
     let materialize expr =
-      Some
+      `Materialize
         { dst = result; dst_shape; iter_axes = dst_shape; expr; mode = Store }
     in
-    let view_result_as, kernel =
+    let lowering =
       match e.op with
-      | Slot _ -> (result, None)
+      | Slot _ -> `Viewof result
       | Permute (x, order) ->
           let v = view x in
-          ({ v with strides = List.map (List.nth v.strides) order }, None)
+          `Viewof { v with strides = List.map (List.nth v.strides) order }
       | Expand (src, dst) ->
           (* 
-            dst ~ [3 x 2 x 5 x 4], strides = [40 x 20 x 4 x 1]
-            src ~ [    2 x 1 x 4], strides = [      4 x 4 x 1]
-            Note that we have no 4th dimension in strides, so the first becomes 0
-            We no longer have 5 rows, we only have 1 row, so we actually don't want to
-            move along rows anymore either, as each row should be duplicated for the 5
-            in large.
-            So the result is [0 x 4 x 0 x 1]
-           *)
+              dst ~ [3 x 2 x 5 x 4], strides = [40 x 20 x 4 x 1]
+              src ~ [    2 x 1 x 4], strides = [      4 x 4 x 1]
+              Note that we have no 4th dimension in strides, so the first becomes 0
+              We no longer have 5 rows, we only have 1 row, so we actually don't want to
+              move along rows anymore either, as each row should be duplicated for the 5
+    in large.
+              So the result is [0 x 4 x 0 x 1]
+             *)
           let small_view = view src in
           let small = g.shape src.id in
           let strides =
             broadcast_strides ~small ~strides:small_view.strides ~large:dst
           in
-          ({ small_view with strides }, None)
-      | Const f -> (result, materialize (Const f))
-      | Add (m, n) -> (result, materialize (Add (load m, load n)))
-      | Mul (m, n) -> (result, materialize (Mul (load m, load n)))
+          `Viewof { small_view with strides }
+      | Const f -> materialize (Const f)
+      | Add (m, n) -> materialize (Add (load m, load n))
+      | Mul (m, n) -> materialize (Mul (load m, load n))
       | Matmul (a, b) ->
           (*
-            a ~ [m x n], b ~ [n x o]
-            c ~ [m x o]
-            for i in 0..m
-              for j in 0..o
-                c[i*o + j] = 0
-                for k in 0..n
-                  c[i*o + j] += a[i*n + k] * b[k*o + j]
-          *)
+              a ~ [m x n], b ~ [n x o]
+              c ~ [m x o]
+              for i in 0..m
+                for j in 0..o
+                  c[i*o + j] = 0
+                  for k in 0..n
+                    c[i*o + j] += a[i*n + k] * b[k*o + j]
+            *)
           let m, n, o =
             match (g.shape a.id, g.shape b.id) with
             | [ m; n ], [ n'; o ] when n = n' -> (m, n, o)
@@ -129,9 +129,9 @@ let lower ?(symbolic = false) (g : checked) : program =
             | _ -> assert false
           in
           let expr = Mul (Load a, Load b) in
-          (dst, Some { dst; dst_shape; iter_axes; expr; mode = Accumulate })
-      | Relu m -> (result, materialize (Relu (load m)))
-      | Positive m -> (result, materialize (Positive (load m)))
+          `Materialize { dst; dst_shape; iter_axes; expr; mode = Accumulate }
+      | Relu m -> materialize (Relu (load m))
+      | Positive m -> materialize (Positive (load m))
       | Sum_to (m, _) ->
           let iter_axes = g.shape m.id in
           let strides =
@@ -139,16 +139,15 @@ let lower ?(symbolic = false) (g : checked) : program =
               ~large:iter_axes
           in
           let dst = { result with strides } in
-          ( dst,
-            Some { dst; dst_shape; iter_axes; expr = load m; mode = Accumulate }
-          )
+          `Materialize
+            { dst; dst_shape; iter_axes; expr = load m; mode = Accumulate }
       | Reshape (src, shape) ->
           let src_shape = g.shape src.id in
           let v = view src in
           (* The view is dense if its strides match the canonical row-major
-          strides of its logical shape. We can then reshape without copying. *)
+            strides of its logical shape. We can then reshape without copying. *)
           let is_dense = v.strides = strides src_shape in
-          if is_dense then ({ v with strides = strides shape }, None)
+          if is_dense then `Viewof { v with strides = strides shape }
           else
             (* we need to materialize the buffer *)
             let expr = Load v in
@@ -156,9 +155,11 @@ let lower ?(symbolic = false) (g : checked) : program =
             let iter_axes = src_shape in
             let dst = { result with strides = strides src_shape } in
             let k = { dst; dst_shape; iter_axes; expr; mode = Store } in
-            (result, Some k)
+            `Materialize k
     in
-    (view_result_as, kernel)
+    match lowering with
+    | `Materialize k -> (result, Some k)
+    | `Viewof v -> (v, None)
   in
   let kernels =
     List.filter_map
