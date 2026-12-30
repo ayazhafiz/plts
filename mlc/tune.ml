@@ -75,10 +75,15 @@ let beam ~(width : int) ~(measure : tile -> float) (tiles : tile list) : tile =
   in
   Search.beam ~width ~key:Fun.id ~children ~measure (1, 1)
 
-(* 6E: one executable kernel and input capacities in slot order, in floats. *)
+(* 6E: time a single kernel without running its producers. For X^T D, the
+   training step computes D. The benchmark instead supplies D as an input.
+   Return the standalone program and the number of floats to allocate for
+   each input. [size] knows the original allocation, even for a partial view. *)
 let outline ~size (k : Loops.kernel) =
   let open Loops in
-  (* Assign slots in traversal order, independent of map's evaluation order. *)
+  (* Number buffers on first use, left to right. A and A^T share a slot
+     because they share a base. Node 7 and Slot 7 are different buffers.
+     Prepending builds the sizes backwards, so reverse once after the fold. *)
   let slots = Hashtbl.create 4 in
   let register sizes v =
     if Hashtbl.mem slots v.base then sizes
@@ -87,12 +92,20 @@ let outline ~size (k : Loops.kernel) =
       size v.base :: sizes)
   in
   let sizes = fold_expr register [] k.expr |> List.rev in
+  (* The second walk only renames loads. Keeping each load's own strides
+     preserves transposes and broadcasts without copying any data. *)
   let input v = { v with base = Hashtbl.find slots v.base } in
   let kernel = { k with expr = map_expr input k.expr } in
+  (* Inside the multiply, [n;1;0] writes C[i,j] for every k. Outside it,
+     the caller copies the completed matrix using just i,j and [n;1]. *)
   let output = { k.dst with strides = Tensor.strides k.dst_shape } in
   ({ kernels = [ kernel ]; outputs = [ (k.dst_shape, output) ] }, sizes)
 
-(* 6F: choose a strategy for one unscheduled product. Higher scores win. *)
+(* 6F: a tile holds output sums. For X^T D the output is 784 by 32, so
+   8 by 8 fits a budget of 64 even though 8 doesn't divide the depth, 50.
+   The clock in mnist.ml applies each strategy to the outlined kernel.
+   Greedy competes even if no tile fits. On ties OCaml's structural order
+   picks Greedy before Blocked, then compares (height, width). *)
 let choose ~budget ~measure (k : Loops.kernel) =
   let open Schedule in
   match k.dst_shape with
@@ -102,10 +115,15 @@ let choose ~budget ~measure (k : Loops.kernel) =
       Search.best ~key:Fun.id ~measure (Greedy :: blocked)
   | _ -> invalid_arg "choose: expected a matrix product"
 
-(* 6G: decisions belong to logical destinations, before storage reuse. *)
+(* 6G: keep the winning strategy, not the outlined kernel: its input slot
+   numbers have meaning only inside the benchmark. Key by destination tag
+   because two products can share a shape or reuse the same scratch buffer
+   at different times and still need different schedules. *)
 type choices = (Scalar.tag * Schedule.strategy) list
 
 let compose (choices : choices) (p : Loops.program) =
+  (* Walk the original program in dependency order. Untimed kernels such
+     as bias additions still run and use the ordinary greedy schedule. *)
   let schedule (k : Loops.kernel) =
     let strategy = List.assoc_opt k.dst.base choices in
     Schedule.transform (Option.value strategy ~default:Schedule.Greedy) k
