@@ -202,6 +202,52 @@ let search_graph width graph expected visited =
   Alcotest.(check string) "winning schedule" expected winner;
   Alcotest.(check (list string)) "timed keys" visited (List.sort compare !seen)
 
+let outlined k capacities sizes expected =
+  let p, actual = Tune.outline ~size:(fun id -> List.assoc id capacities) k in
+  ints "input capacities in slot order" sizes actual;
+  Alcotest.(check (list kernel)) "single kernel" [expected] p.kernels;
+  let result = { k.dst with strides = Tensor.strides k.dst_shape } in
+  Alcotest.(check (list (pair (list int) (testable (fun f v ->
+      Format.pp_print_string f (show_view v)) (=)))))
+    "dense result view" [k.dst_shape, result] p.outputs;
+  p
+
+let strategy = Alcotest.testable (fun f -> function
+    | Base -> Format.fprintf f "base" | Greedy -> Format.fprintf f "greedy"
+    | Tiled -> Format.fprintf f "tiled"
+    | Blocked (h,w) -> Format.fprintf f "%dx%d" h w) (=)
+
+let local_race budget scores expected =
+  let seen = ref [] in
+  let measure s =
+    seen := s :: !seen;
+    match List.assoc_opt s scores with
+    | Some v -> v
+    | None -> Alcotest.fail "unexpected strategy for 6x8 output with depth 5"
+  in
+  let actual = Tune.choose ~budget ~measure product in
+  Alcotest.(check (list strategy)) "strategies timed, with multiplicity"
+    (List.sort compare (List.map fst scores)) (List.sort compare !seen);
+  Alcotest.check strategy "local winner" expected actual
+
+let context_race initial trials expected =
+  let remaining = ref trials in
+  let decisions = Alcotest.(list (pair int strategy)) in
+  let tag = List.map (fun (i,s) -> `Node i,s) in
+  let check label want got =
+    Alcotest.check decisions label want (List.map (function
+        | `Node i,s -> i,s | `Slot _,_ -> Alcotest.fail "expected a destination") got)
+  in
+  let measure plan = match !remaining with
+    | [] -> Alcotest.fail "unexpected extra full-step timing"
+    | (want,score) :: rest ->
+        check "full plan offered to clock" want plan;
+        remaining := rest;
+        score
+  in
+  check "selected plan" expected (Tune.refine ~measure (tag initial));
+  Alcotest.(check int) "unmeasured trials" 0 (List.length !remaining)
+
 let cases =
   [
     ( "5A",
@@ -487,4 +533,66 @@ let cases =
                   ~measure:(fun _ -> Alcotest.fail "timed start")
                   "S"));
       ] );
+    ("6E", [
+      test "two views share one original allocation" (fun () ->
+          let a strides = Load {base=`Node 7; strides} in
+          let k = {point with dst_shape=[2;2]; iter_axes=[2;2];
+                   dst={point.dst with strides=[2;1]}; expr=Add(a [2;1], a [1;2])} in
+          let p = outlined k [`Node 7, 8] [8]
+              {k with expr=Add(load 0 [2;1], load 0 [1;2])} in
+          let code = emit ~plan:[k.dst.base,0] p in
+          let result = C_runner.run_buffers code [4] [[|[|1.;2.;5.;9.;0.;0.;0.;0.|]|]] in
+          Alcotest.(check (list (list (array (float 0.))))) "A plus its transpose"
+            [[[|2.;7.;7.;18.|]]] result);
+      test "node 7 and slot 7 differ; left load gets slot zero" (fun () ->
+          let k = {product with expr=Mul(Load {base=`Node 7;strides=[5;0;1]},load 7 [0;1;8])} in
+          ignore (outlined k [`Slot 7,40; `Node 7,30] [30;40] product));
+      test "nested activation and broadcast preserve strides" (fun () ->
+          let k = {point with expr=Relu (Add(load 9 [1;2], Mul(Positive(load 3 [0;1]),Const 2.)))} in
+          ignore (outlined k [`Slot 9,6; `Slot 3,3] [6;3] point));
+      test "scalar constant needs no inputs" (fun () -> ignore (outlined scalar [] [] scalar)) ]);
+    ("6F", [
+      test "use output axes, not depth; include greedy and exact budget" (fun () ->
+          local_race 4 [Greedy,8.; Blocked(1,1),1.; Blocked(2,1),3.;
+                        Blocked(1,2),4.; Blocked(1,4),10.; Blocked(2,2),10.] (Blocked(1,4)));
+      test "greedy wins an exact tie" (fun () ->
+          local_race 1 [Blocked(1,1),5.; Greedy,5.] Greedy);
+      test "no affordable tiles still leaves greedy" (fun () -> local_race 0 [Greedy,3.] Greedy);
+      test "two identical shapes can have different clocks" (fun () ->
+          local_race 1 [Greedy,2.; Blocked(1,1),3.] (Blocked(1,1));
+          local_race 1 [Greedy,4.; Blocked(1,1),3.] Greedy) ]);
+    ("6G", [
+      test "equal shapes, different tags, shuffled decisions and repeated outputs" (fun () ->
+          let other = {product with dst={product.dst with base=`Node 9}} in
+          let out = [6;8], {product.dst with strides=[8;1]} in
+          let p = {kernels=[product;point;other]; outputs=[out;out]} in
+          let q = Tune.compose [`Node 9,Blocked(1,4); `Node 0,Blocked(2,2)] p in
+          Alcotest.(check (list kernel)) "schedule by destination, retain execution order"
+            [transform (Blocked(2,2)) product; transform Greedy point;
+             transform (Blocked(1,4)) other] q.kernels;
+          Alcotest.(check bool) "unchanged outputs" true (q.outputs = p.outputs));
+      test "unlisted products use greedy" (fun () ->
+          let q = Tune.compose [] {kernels=[product];outputs=[]} in
+          Alcotest.(check (list kernel)) "fallback" [transform Greedy product] q.kernels);
+      test "mixed native forward and backward match the six base outputs" (fun () ->
+          let g = Digits.graph Digit_checks.tiny ~lr:Digits.lr in
+          let _,p,plan = plan g in
+          let choices = List.filter is_product p.kernels |> List.mapi (fun i k ->
+              k.dst.base, if i mod 2 = 0 then Blocked(1,1) else Greedy) in
+          let run code = C_runner.run_buffers code [1;4;6;3;6;2] [Digit_checks.data] |> List.hd in
+          outputs Alcotest.(check (array (float 0.))) "mixed vs base"
+            ["loss";"scores";"W'";"b'";"V'";"c'"] (run (compile Base g))
+            (run (emit ~block ~plan (Tune.compose choices p)))) ]);
+    ("6H", [
+      test "keep an improvement, reject a regression, skip existing greedy" (fun () ->
+          let a = [8,Blocked(2,2); 5,Greedy; 3,Blocked(1,4)] in
+          let b = [8,Greedy; 5,Greedy; 3,Blocked(1,4)] in
+          let c = [8,Greedy; 5,Greedy; 3,Greedy] in
+          context_race a [a,10.;b,13.;c,12.] b);
+      test "a tie retains the incumbent for the next trial" (fun () ->
+          let a = [2,Blocked(1,2); 1,Blocked(2,1)] in
+          let b = [2,Greedy; 1,Blocked(2,1)] and c = [2,Blocked(1,2); 1,Greedy] in
+          context_race a [a,8.;b,8.;c,11.] c);
+      test "only the initial timing when all decisions are greedy" (fun () ->
+          context_race [4,Greedy] [[4,Greedy],2.] [4,Greedy]) ]);
   ]

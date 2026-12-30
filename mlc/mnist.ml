@@ -27,7 +27,58 @@ let render args =
   Printf.printf "%d %d %d %d %g\n%s" mnist.batch mnist.pixels mnist.hidden
     mnist.classes lr code
 
+(* The clock runs in train.py. Send one C function at a time, then wait
+   for its checked score. Only the lab driver uses this protocol. *)
+let experiment stage =
+  let open Loops in
+  let g = Digits.graph Digits.mnist ~lr:Digits.lr in
+  let _, program, plan = Loops.plan g in
+  let size tag = Tensor.numel (g.shape tag) in
+  let products = List.filter Schedule.is_product program.kernels in
+  let name = function
+    | Schedule.Greedy -> "greedy"
+    | Blocked (h,w) -> Printf.sprintf "%dx%d" h w
+    | _ -> invalid_arg "choose Greedy or Blocked"
+  in
+  let send label code = Printf.printf "%s %d\n%s%!" label (String.length code) code in
+  let measure label code = send label code; read_float () in
+  let isolated k =
+    let p, sizes = Tune.outline ~size k in
+    let dst = k.dst.base in
+    let single = match p.kernels with [one] -> one | _ -> failwith "expected one kernel" in
+    let source strategy =
+      emit ~block:Schedule.block ~plan:[dst,0]
+        { p with kernels = [Schedule.transform strategy single] }
+    in
+    let label = Printf.sprintf "%s %s" (Scalar.show_tag dst) (Tensor.show_shape k.iter_axes) in
+    let inputs = String.concat " " (List.map string_of_int sizes) in
+    if stage = "outline" then (
+      Printf.printf "/* %s: %s input floats\nBefore: %s\nOutlined: %s */\n%s\n"
+        label inputs (show_kernel k) (show_kernel single) (source Base);
+      None)
+    else (
+      Printf.printf "kernel %s\n" label;
+      send (Printf.sprintf "reference %d %s" (size dst) inputs) (source Base);
+      let score s = measure ("try " ^ name s) (source s) in
+      let winner = Tune.choose ~budget:64 ~measure:score k in
+      Printf.printf "winner %s\n%!" (name winner);
+      Some (dst, winner))
+  in
+  let choices = List.filter_map isolated products in
+  let step label choices =
+    let names = String.concat "," (List.map (fun (_,s) -> name s) choices) in
+    measure (label ^ " " ^ names)
+      (emit ~block:Schedule.block ~plan (Tune.compose choices program))
+  in
+  match stage with
+  | "compose" -> ignore (step "composed" choices)
+  | "context" ->
+      let selected = Tune.refine ~measure:(step "trial") choices in
+      ignore (step "recheck" selected)
+  | _ -> ()
+
 let () =
   match Array.to_list Sys.argv with
+  | [ _; ("outline" | "kernels" | "compose" | "context" as stage) ] -> experiment stage
   | [ _; "tune"; method_ ] -> search method_
   | args -> render args

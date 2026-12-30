@@ -73,7 +73,8 @@ def benchmark(schedule, base, selected, batch, inputs, outputs, buffers):
     for buf in buffers:
         ct.memset(buf, 0xff, ct.sizeof(buf))
     selected(inputs, outputs)
-    for name, buf, ref in zip(('loss', 'scores', 'W', 'b', 'V', 'c'), buffers, expected, strict=True):
+    names = ('kernel output',) if len(buffers) == 1 else ('loss', 'scores', 'W', 'b', 'V', 'c')
+    for name, buf, ref in zip(names, buffers, expected, strict=True):
         if bytes(buf) != ref:
             raise SystemExit(f'{schedule}: {name} differs from base')
     if not math.isfinite(buffers[0][0]):
@@ -94,7 +95,48 @@ def benchmark(schedule, base, selected, batch, inputs, outputs, buffers):
     return baseline, candidate
 
 
+def experiment(root, mode, full_step=None):
+    # Keep each product's scratch inputs fixed across all of its candidates.
+    rng = random.Random(411)
+    command = ['dune', 'exec', 'mlc/mnist.exe', '--', mode]
+    with subprocess.Popen(command, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          text=True) as proc:
+        assert proc.stdout and proc.stdin
+        reference = None
+        for line in proc.stdout:
+            action, label = line.strip().split(' ', 1)
+            if action in ('kernel', 'winner'):
+                print(line.strip(), flush=True)
+                continue
+            label, length = label.rsplit(' ', 1)
+            code = proc.stdout.read(int(length))
+            if len(code) != int(length):
+                raise SystemExit(f'Incomplete C source for {label}')
+            if action == 'reference':
+                count, *sizes = map(int, label.split())
+                arrays = [(ct.c_float * n)(*(rng.uniform(-1, 1) for _ in range(n))) for n in sizes]
+                inputs = (ct.POINTER(ct.c_float) * len(arrays))(*arrays)
+                output = (ct.c_float * count)()
+                outputs = (ct.POINTER(ct.c_float) * 1)(output)
+                reference = native(code)
+                continue
+            if action == 'try' and reference is not None:
+                _, rate = benchmark(label, reference, native(code), 1, inputs, outputs, [output])
+                print(f'  {label:8} {1e6/rate:9.3f} µs/call  output matches', flush=True)
+            elif action in ('composed', 'trial', 'recheck') and full_step is not None:
+                rate = full_step(f'{action} {label}', code)
+            else:
+                raise SystemExit(f'Unexpected benchmark request: {line}')
+            print(rate, file=proc.stdin, flush=True)
+        if proc.wait():
+            raise SystemExit(proc.returncode)
+
+
 def main(root, mode, schedule='base', beam=None):
+    if mode == 'outline':
+        raise SystemExit(subprocess.call(['dune', 'exec', 'mlc/mnist.exe', '--', mode], cwd=root))
+    if mode == 'kernels':
+        return experiment(root, mode)
     cache = root / '_build' / 'mnist'
     cache.mkdir(parents=True, exist_ok=True)
     if mode == 'preview':
@@ -105,7 +147,7 @@ def main(root, mode, schedule='base', beam=None):
         print('Labels:', *labels[:3])
         return
 
-    header, code = generate(root, schedule)
+    header, code = generate(root, 'base' if mode in ('compose', 'context') else schedule)
     if mode == 'c':
         print(code, end='')
         return
@@ -169,7 +211,7 @@ def main(root, mode, schedule='base', beam=None):
             y[i*classes + digit] = 1
         return pointers(x, y, *params), targets
 
-    if mode in ('bench', 'tune'):
+    if mode in ('bench', 'tune', 'compose', 'context'):
         inputs, _ = prepare(train, 0)
         buffers = [loss, scores, *spare]
         outputs = pointers(*buffers)
@@ -185,6 +227,18 @@ def main(root, mode, schedule='base', beam=None):
             print('All six outputs match byte for byte.')
             print(f'Median native images/s: base={baseline:.0f} selected({schedule})={candidate:.0f} '
                   f'speedup={candidate/baseline:.2f}x')
+            return
+
+        if mode in ('compose', 'context'):
+            def full_step(label, source):
+                _, rate = benchmark(label, run, native(source), batch, inputs, outputs, buffers)
+                print(f'{label}: {rate:.0f} images/s  all six outputs match', flush=True)
+                return rate
+
+            _, global_code = generate(root, schedule)
+            full_step(f'global {schedule}', global_code)
+            experiment(root, mode, full_step)
+            full_step(f'global {schedule} recheck', global_code)
             return
 
         rates = {}

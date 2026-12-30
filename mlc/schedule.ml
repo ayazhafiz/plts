@@ -148,28 +148,34 @@ let emit_block ~base (k : kernel) =
 (* Driver supplied by the workbook. Keep the baseline independent of all labs. *)
 type strategy = Base | Greedy | Tiled | Blocked of int * int
 
+let is_product k =
+  match k.mode, k.expr, k.iter_axes with
+  | Accumulate, Mul (Load _, Load _), [ _; _; _ ] -> true
+  | _ -> false
+
 let transform strategy k =
   let height, width = match strategy with Blocked (h, w) -> (h, w) | _ -> (2, 4) in
   if height <= 0 || width <= 0 then invalid_arg "nonpositive tile";
-  match (strategy, k.mode, k.expr, k.iter_axes) with
-  | Base, _, _, _ -> k
-  | (Tiled | Blocked _), Accumulate, Mul (Load _, Load _), [ m; n; _ ]
-    when m mod height = 0 && n mod width = 0 ->
+  match strategy, k.iter_axes with
+  | Base, _ -> k
+  | (Tiled | Blocked _), [ m; n; _ ]
+    when is_product k && m mod height = 0 && n mod width = 0 ->
       tile ~height ~width k
   | _ ->
       let axes = order k in
       if not (legal k axes) then invalid_arg "schedule reversed a reduction";
       permute k axes
 
+let block ~base k =
+  match k.mode, k.expr, k.iter_axes with
+  | Accumulate, Mul (Load _, Load _), [ _; _; _; _; _ ] -> Some (emit_block ~base k)
+  | _ -> None
+
 let compile strategy g =
   let schedule p =
     { p with kernels = List.map (transform strategy) p.kernels }
   in
   let _, program, plan = Loops.plan ~schedule g in
-  let block ~base k =
-    match (strategy, k.mode, k.expr, k.iter_axes) with
-    | Blocked _, Accumulate, Mul (Load _, Load _), [ _; _; _; _; _ ] ->
-        Some (emit_block ~base k)
-    | _ -> None
-  in
-  Loops.emit ~block ~plan program
+  match strategy with
+  | Blocked _ -> Loops.emit ~block ~plan program
+  | _ -> Loops.emit ~plan program

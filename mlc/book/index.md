@@ -14,6 +14,10 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 | [6B · Grid search](./6.md#6b) | Which correct program ran fastest? |
 | [6C · Beam search](./6.md#6c) | Which programs can we afford to skip? |
 | [6D · Generic search](./6.md#6d) | When do two paths reach the same program? |
+| [6E · Outlining](./6.md#6e) | How do we run one kernel without its producers? |
+| [6F · Local search](./6.md#6f) | Which schedule wins for each matrix product? |
+| [6G · Composition](./6.md#6g) | Do five local winners make a faster training step? |
+| [6H · Context](./6.md#6h) | Which choices survive a full-step benchmark? |
 
 ## Chapter 5 · Scheduling
 

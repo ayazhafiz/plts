@@ -74,3 +74,22 @@ let beam ~(width : int) ~(measure : tile -> float) (tiles : tile list) : tile =
     [ (r * 2, c); (r, c * 2) ] |> List.filter (fun t -> List.mem t tiles)
   in
   Search.beam ~width ~key:Fun.id ~children ~measure (1, 1)
+
+(* 6E: one executable kernel and input capacities in slot order, in floats. *)
+let outline ~size:(_ : Scalar.tag -> int) (_ : Loops.kernel) : Loops.program * int list =
+  failwith "6E: outline"
+
+(* 6F: choose a strategy for one unscheduled product. Higher scores win. *)
+let choose ~budget:(_ : int) ~measure:(_ : Schedule.strategy -> float)
+    (_ : Loops.kernel) : Schedule.strategy =
+  failwith "6F: choose"
+
+(* 6G: decisions belong to logical destinations, before storage reuse. *)
+type choices = (Scalar.tag * Schedule.strategy) list
+
+let compose (_ : choices) (_ : Loops.program) : Loops.program =
+  failwith "6G: compose"
+
+(* 6H: the clock now measures an entire training step. *)
+let refine ~measure:(_ : choices -> float) (_ : choices) : choices =
+  failwith "6H: refine"

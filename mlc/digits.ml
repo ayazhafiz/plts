@@ -57,7 +57,7 @@ let step model ~lr =
   let l = loss model p in
   l :: p :: update model ~lr l
 
-let compile ?(schedule = Schedule.Base) model ~lr =
+let graph model ~lr =
   let inputs = shapes model in
   let roots = step model ~lr in
   let expected =
@@ -70,5 +70,7 @@ let compile ?(schedule = Schedule.Base) model ~lr =
     g
   in
   ignore (check roots);
-  let g = check (Scalar.cse (Scalar.simplify roots)) in
-  Schedule.compile schedule g
+  check (Scalar.cse (Scalar.simplify roots))
+
+let compile ?(schedule = Schedule.Base) model ~lr =
+  Schedule.compile schedule (graph model ~lr)
