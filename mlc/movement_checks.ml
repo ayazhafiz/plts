@@ -47,6 +47,15 @@ let cnn_step () =
   Tensor_checks.buffers "native SGD" [ "loss"; "scores"; "W'"; "b'"; "V'"; "c'" ]
     (Array.to_list expected) actual
 
+let reference_permute shape order expected () =
+  let g = check [| shape |] [ permute x order ] in
+  match Tensor_c.emit g with
+  | exception Invalid_argument _ -> () (* The old backend may reject new ops. *)
+  | code ->
+      let n = numel shape in
+      let actual = List.hd (C_runner.run_buffers code [ n ] [ [| seq n |] ]) in
+      Tensor_checks.buffers "reference C" [ show_shape order ] [ expected ] actual
+
 let cases = [
   "7A", [
     test "a three-cycle changes axes without a copy" (fun () ->
@@ -61,13 +70,12 @@ let cases = [
     test "duplicate axis" (fun () -> reject [2;3] (fun x -> permute x [1;1]));
     test "missing axis" (fun () -> reject [2;3] (fun x -> permute x [0]));
     test "axis past rank" (fun () -> reject [2;3] (fun x -> permute x [0;2]));
-    test "reference C must not silently transpose an identity" (fun () ->
-      let g = check [|[2;2]|] [permute x [0;1]] in
-      match Tensor_c.emit g with
-      | exception Invalid_argument _ -> () (* The old backend may reject new ops. *)
-      | code ->
-          let actual = List.hd (C_runner.run_buffers code [4] [[|seq 4|]]) in
-          Tensor_checks.buffers "reference C" ["identity"] [seq 4] actual) ];
+    test "reference C must not silently transpose an identity"
+      (reference_permute [2;2] [0;1] (seq 4));
+    test "reference C: rectangular three-cycle"
+      (reference_permute [2;3;2] [1;2;0] [|1.;7.;2.;8.;3.;9.;4.;10.;5.;11.;6.;12.|]);
+    test "reference C: scalar identity reads and writes offset zero"
+      (reference_permute [] [] [|1.|]) ];
   "7B", [
     test "dense reshape is free" (fun () ->
       let y = reshape x [3;1;2] in
