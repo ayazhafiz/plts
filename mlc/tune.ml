@@ -16,8 +16,16 @@ let candidates ~(rows : int) ~(cols : int) ~(budget : int) : tile list =
   List.filter (fun (r, c) -> r <= budget / c) cands
 
 (* 6B: [measure] returns images per second. Higher is better. *)
-let best ~measure:(_ : tile -> float) (_ : tile list) : tile =
-  failwith "6B: best"
+let best ~(measure : tile -> float) (tiles : tile list) : tile =
+  if List.is_empty tiles then invalid_arg "empty tiles";
+  let first, rest = (List.hd tiles, List.tl tiles) in
+  List.fold_left
+    (fun (m', t') t ->
+      let m = measure t in
+      if m > m' || (m = m' && t < t') then (m, t) else (m', t'))
+    (measure first, first)
+    rest
+  |> snd
 
 (* 6C: explore one doubling per edge. Keep the best tile across all rounds. *)
 let beam ~width:(_ : int) ~measure:(_ : tile -> float) (_ : tile list) : tile =
