@@ -130,16 +130,33 @@ let compose (choices : choices) (p : Loops.program) =
   in
   { p with kernels = List.map schedule p.kernels }
 
-(* 6H: the clock now measures an entire training step. *)
+(* 6H: 6F picked each product's fastest schedule in isolation. Does each
+   tile still help when we run the products together? [measure] calls 6G
+   to compose a whole training step and returns its throughput in images/s.
+
+   Example from [mlc/run test 6H 0], with one column per destination:
+                       Node 8   Node 5   Node 3    images/s
+     initial             2x2    greedy     1x4        10
+     try greedy on 8   greedy   greedy     1x4        13  keep
+     try greedy on 3   greedy   greedy   greedy       12  reject
+
+   Node 5 was already greedy. The last trial beats 10 but loses to 13,
+   so we return the middle row. We never revisit an earlier decision. *)
 let refine ~measure (initial : choices) =
   let open Schedule in
+  (* [best] is the fold accumulator: the fastest plan seen and its score.
+     [dst, strategy] is one entry from the original list. *)
   let try_greedy ((score, plan) as best) (dst, strategy) =
     match strategy with
     | Blocked _ ->
+        (* Change only this destination in [plan], not [initial]. That
+           keeps Node 8 greedy when we reach Node 3 in the example. *)
         let replace ((tag, _) as entry) = if tag = dst then (tag, Greedy) else entry in
         let trial = List.map replace plan in
         let rate = measure trial in
         if rate > score then (rate, trial) else best
     | _ -> best
   in
+  (* [initial] supplies both the starting point and the list of decisions
+     to visit. Return just the plan; the MNIST runner times it afresh. *)
   List.fold_left try_greedy (measure initial, initial) initial |> snd
