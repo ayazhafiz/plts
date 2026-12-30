@@ -371,7 +371,9 @@ return loss, dw, db, dv, dc, w', b', v', c'
 >   float n22[16];
 >   for (size_t i = 0; i < 16; ++i) n22[i] = n21[0];
 >   float n23[8];
->   for (size_t i = 0; i < 8; ++i) n23[i] = s0[(i % 4) * 2 + i / 4];
+> for (size_t i0 = 0; i0 < 4; ++i0)
+>   for (size_t i1 = 0; i1 < 2; ++i1)
+>     n23[i1*4 + i0*1] = s0[i0*2 + i1*1];
 >   float n24[32];
 >   for (size_t i = 0; i < 32; ++i) n24[i] = n21[0];
 >   float n25[4];
@@ -401,7 +403,9 @@ return loss, dw, db, dv, dc, w', b', v', c'
 >   float n37[4];
 >   for (size_t i = 0; i < 4; ++i) n37[i] = n25[i] + n36[i];
 >   float n38[8];
->   for (size_t i = 0; i < 8; ++i) n38[i] = s4[(i % 8) * 1 + i / 8];
+> for (size_t i0 = 0; i0 < 8; ++i0)
+>   for (size_t i1 = 0; i1 < 1; ++i1)
+>     n38[i1*8 + i0*1] = s4[i0*1 + i1*1];
 >   float n39[32] = {0};
 >   for (size_t i = 0; i < 4; ++i)
 >     for (size_t j = 0; j < 8; ++j)
@@ -433,7 +437,9 @@ return loss, dw, db, dv, dc, w', b', v', c'
 >   float n50[8];
 >   for (size_t i = 0; i < 8; ++i) n50[i] = n21[0];
 >   float n51[32];
->   for (size_t i = 0; i < 32; ++i) n51[i] = n7[(i % 4) * 8 + i / 4];
+> for (size_t i0 = 0; i0 < 4; ++i0)
+>   for (size_t i1 = 0; i1 < 8; ++i1)
+>     n51[i1*4 + i0*1] = n7[i0*8 + i1*1];
 >   float n52[8] = {0};
 >   for (size_t i = 0; i < 8; ++i)
 >     for (size_t j = 0; j < 1; ++j)
