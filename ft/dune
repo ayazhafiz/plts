@@ -28,15 +28,14 @@
   (name js)
   (modules js)
   (libraries ft str js_of_ocaml)
-  (modes byte)
+  (modes byte js)
   (preprocess (pps js_of_ocaml-ppx)))
 
 (rule
   (mode (promote (into js)))
   (targets ft.js ft.d.ts)
-  (deps (glob_files prim.js))
   (action
     (progn
-      (run %{bin:js_of_ocaml} prim.js %{dep:js.bc} -o ft.js)
+      (copy js.bc.js ft.js)
       (with-outputs-to ft.d.ts
                        (bash "%{bin:dts_of_ocaml} $(find . -name '*Js.cmt')")))))

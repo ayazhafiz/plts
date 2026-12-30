@@ -1,6 +1,6 @@
 (ocamllex lexer)
 (menhir
-  (flags --explain)
+  (flags --explain --unused-tokens)
   (modules parser))
 
 (executable

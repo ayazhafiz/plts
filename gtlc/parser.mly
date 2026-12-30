@@ -36,6 +36,9 @@ let updateRT start fin (Ty(t, _)) = Ty(t, range start fin)
 %token <Language.pos_info> SEMI
 %token EOF
 
+%nonassoc DOT IN ELSE
+%right DEFEQ SEMI
+
 %start toplevel_expr
 %type <(unit -> triv_ty) -> unelaborated_expr> toplevel_expr
 %%

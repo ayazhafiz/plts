@@ -1,6 +1,20 @@
-## Opam
+## OCaml
 
-Pin ocaml_of_js to '5.8.1', at least until https://github.com/webpack/webpack/issues/14166 is resolved.
+From the repository root, run `./tools/setup-ocaml` once with opam initialized
+and GMP installed. This extends the course switch with the dependencies for
+all projects. It also patches dts_of_ocaml for the OCaml 5.5 compiler format.
+
+In a new shell, run the following from the root.
+
+```sh
+source env.sh
+dune build
+dune runtest
+```
+
+For a single command without shell setup, use `opam exec -- dune build`.
+Neovim's project CoC configuration runs ocamllsp through opam. Restart CoC
+with `:CocRestart` after changing switches.
 
 ## Python and Neovim
 

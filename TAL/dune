@@ -20,19 +20,14 @@
   (name js)
   (modules js)
   (libraries talc str js_of_ocaml zarith zarith_stubs_js)
-  (modes byte)
+  (modes byte js)
   (preprocess (pps js_of_ocaml-ppx)))
 
 (rule
   (mode (promote (into js)))
   (targets tal.js tal.d.ts)
-  (deps (glob_files prim.js))
   (action
     (progn
-      (run %{bin:js_of_ocaml}
-           %{lib:zarith_stubs_js:runtime.js}
-           prim.js
-           %{dep:js.bc}
-           -o tal.js)
+      (copy js.bc.js tal.js)
       (with-outputs-to tal.d.ts
                        (bash "%{bin:dts_of_ocaml} $(find . -name '*Js.cmt')")))))

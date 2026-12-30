@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+./mlc/run setup
+eval "$(opam env --switch=. --set-switch)"
+
+# dts_of_ocaml reads compiler-specific .cmt files. Keep its patched source
+# in the local switch so opam can rebuild it after dependency upgrades.
+src="$OPAM_SWITCH_PREFIX/dts-src"
+if [ ! -d "$src" ]; then
+  git clone https://github.com/ayazhafiz/dts_of_ocaml.git "$src"
+fi
+git -C "$src" checkout --detach 4880505041ad262ce4ab06e9e2adb7cc2506ec2c
+if ! git -C "$src" apply --reverse --check - <tools/dts-5.5.patch 2>/dev/null; then
+  git -C "$src" apply - <tools/dts-5.5.patch
+fi
+opam pin add --no-action --kind=path dts_of_ocaml "$src"
+opam install . --deps-only

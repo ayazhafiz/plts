@@ -55,6 +55,10 @@ let with_name c name f =
 
 %token EOF
 
+/* Preserve the original shift behavior: all operators associate right. */
+%nonassoc ARROW ELSE IN
+%right SEMI PLUS MINUS MUL LT EQUALS
+
 %start toplevel
 %type <Ast.parse_ctx -> Ast.program> toplevel
 %type <Ast.parse_ctx -> Ast.e_expr> expr
@@ -65,7 +69,6 @@ toplevel:
   | s=expr EOF { fun ctx -> s ctx }
 
 expr:
-  | e=expr_atom { fun c -> e c }
   | app=expr_app { fun c -> app c }
   | binop=expr_binop { fun ctx -> binop ctx }
   | lets=expr_lets { fun c -> lets c }
@@ -124,7 +127,7 @@ expr_app:
   }
 
 expr_binop:
-  | l=expr b=binop r=expr { fun ctx ->
+  | l=expr b=binop r=expr %prec PLUS { fun ctx ->
       let l = l ctx in
       let r = r ctx in
       let loc = range (xloc l) (xloc r) in

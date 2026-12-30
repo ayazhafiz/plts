@@ -11,7 +11,7 @@ type value = int [@@deriving show]
 type word = value [@@deriving show]
 type block = word Array.t
 
-let debug_word = 0xAAAAAAAA
+let debug_word = Int32.to_int 0xAAAAAAAAl
 let empty_block = Array.make 0 debug_word
 let vals_of_block words = Array.to_list words
 

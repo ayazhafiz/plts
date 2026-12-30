@@ -1,8 +1,6 @@
 open Ft
 open Js_of_ocaml
 
-type a = int
-
 let and_then map = function Ok x -> map x | s -> s
 
 let parse program =

@@ -21,18 +21,14 @@
   (name js)
   (modules js)
   (libraries gtlc)
-  (modes byte)
+  (modes byte js)
   (preprocess (pps js_of_ocaml-ppx)))
 
 (rule
   (mode (promote (into js)))
   (targets gtlc.js gtlc.d.ts)
-  (deps (glob_files prim.js))
   (action
     (progn
-      (run %{bin:js_of_ocaml}
-           prim.js
-           %{dep:js.bc}
-           -o gtlc.js)
+      (copy js.bc.js gtlc.js)
       (with-outputs-to gtlc.d.ts
                        (bash "%{bin:dts_of_ocaml} $(find . -name '*Js.cmt')")))))

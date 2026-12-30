@@ -53,7 +53,7 @@ module A : Lower with type source = H.term
 (** Explicit allocation pass. *)
 
 (** Typed assembly language. *)
-module TAL (I : Int) : Lower with type source = A.term
+module TAL (_ : Int) : Lower with type source = A.term
 
 module OCamlInt : Int with type t = int
 

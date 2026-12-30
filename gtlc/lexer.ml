@@ -14,8 +14,6 @@ let ident =
   [%sedlex.regexp?
     'a' .. 'z', Star ('a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '_' | '\'')]
 
-let lam = [%sedlex.regexp? "\u{03BB}"]
-
 let pos_info_of_position ({ pos_lnum; pos_bol; pos_cnum; _ } : Lexing.position)
     =
   (pos_lnum, pos_cnum - pos_bol + 1, pos_cnum)

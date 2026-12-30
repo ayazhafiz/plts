@@ -1,6 +1,6 @@
 (ocamllex lexer)
 (menhir
-  (flags --explain --fixed-exception)
+  (flags --explain --unused-tokens --fixed-exception)
   (modules parser))
 
 (executable

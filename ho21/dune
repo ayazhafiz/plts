@@ -15,15 +15,14 @@
   (name js)
   (modules js)
   (libraries ho21 str js_of_ocaml)
-  (modes byte)
+  (modes byte js)
   (preprocess (pps js_of_ocaml-ppx)))
 
 (rule
   (mode (promote (into js)))
   (targets ho21.js ho21.d.ts)
-  (deps (glob_files prim.js))
   (action
     (progn
-      (run %{bin:js_of_ocaml} prim.js %{dep:js.bc} -o ho21.js)
+      (copy js.bc.js ho21.js)
       (with-outputs-to ho21.d.ts
                        (bash "%{bin:dts_of_ocaml} $(find . -name '*Js.cmt')")))))

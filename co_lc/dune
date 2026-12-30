@@ -31,19 +31,15 @@
   (name co_lc_js)
   (modules co_lc_js)
   (libraries lib_co_lc)
-  (modes byte)
+  (modes byte js)
   (preprocess (pps js_of_ocaml-ppx)))
 
 (rule
   (mode (promote (into js)))
   (targets co_lc.js co_lc.d.ts)
-  (deps (glob_files prim.js))
   (action
     (progn
-      (run %{bin:js_of_ocaml}
-           prim.js
-           %{dep:co_lc_js.bc}
-           -o co_lc.js)
+      (copy co_lc_js.bc.js co_lc.js)
       (with-outputs-to co_lc.d.ts
                        (bash "%{bin:dts_of_ocaml} $(find . -name '*js.cmt')")))))
 

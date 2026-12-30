@@ -33,7 +33,6 @@ toplevel:
   | s=expr EOF { fun ctx -> s ctx }
 
 expr:
-  | e=expr_atom { fun c -> e c }
   | app=expr_app { fun c -> app c }
   | lam=LAMBDA arg=LOWER ARROW body=expr { fun ctx ->
       let arg_sym = ctx.symbols.fresh_symbol_named (snd arg) in

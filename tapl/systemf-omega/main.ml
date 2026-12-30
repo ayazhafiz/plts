@@ -75,7 +75,7 @@ let do_command (ctx, store) c =
   print_flush ();
   state
 
-let pr_cmd ctx = function
+let _pr_cmd ctx = function
   | Eval (_, t) ->
       Printf.printf "EVAL:~: %s\n" (string_of_term ctx t);
       flush_all ()

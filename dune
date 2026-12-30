@@ -1,0 +1,7 @@
+(dirs :standard \ node_modules)
+
+(env
+ (_
+  (js_of_ocaml
+   (compilation_mode whole_program)
+   (sourcemap no))))

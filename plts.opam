@@ -1,0 +1,37 @@
+opam-version: "2.0"
+synopsis: "Programming language experiments and compiler labs"
+maintainer: "Ayaz Hafiz"
+authors: "Ayaz Hafiz"
+homepage: "https://github.com/ayazhafiz/plts"
+bug-reports: "https://github.com/ayazhafiz/plts/issues"
+depends: [
+  "ocaml" {>= "5.5" & < "5.6"}
+  "dune" {>= "3.17"}
+  "alcotest"
+  "batteries"
+  "camomile"
+  "dts_of_ocaml"
+  "js_of_ocaml" {>= "6.5"}
+  "js_of_ocaml-compiler"
+  "js_of_ocaml-ppx"
+  "menhir"
+  "menhirLib"
+  "ocamlgraph"
+  "ppx_deriving"
+  "ppx_expect"
+  "ppx_inline_test"
+  "ppxlib"
+  "sedlex"
+  "strictly-annotated"
+  "tiger"
+  "zarith"
+  "zarith_stubs_js"
+]
+pin-depends: [
+  ["strictly-annotated.0.1.0" "git+https://github.com/ayazhafiz/strictly-annotated.git#2578c3e13e3a7c6a685e3077ff58a3700974a690"]
+  ["tiger.0.1.0" "git+https://github.com/ayazhafiz/tiger.git#fb2892e4a2ec3f51b40e632166c2ae8c4a8933ce"]
+  ["tigerc_data.0.1.0" "git+https://github.com/ayazhafiz/tiger.git#fb2892e4a2ec3f51b40e632166c2ae8c4a8933ce"]
+  ["tigerc_front.0.1.0" "git+https://github.com/ayazhafiz/tiger.git#fb2892e4a2ec3f51b40e632166c2ae8c4a8933ce"]
+  ["tigerc_back.0.1.0" "git+https://github.com/ayazhafiz/tiger.git#fb2892e4a2ec3f51b40e632166c2ae8c4a8933ce"]
+  ["tigerc_util.0.1.0" "git+https://github.com/ayazhafiz/tiger.git#fb2892e4a2ec3f51b40e632166c2ae8c4a8933ce"]
+]

@@ -1,0 +1,104 @@
+diff --git a/collect.ml b/collect.ml
+index ccd704c..21f8573 100644
+--- a/collect.ml
++++ b/collect.ml
+@@ -3,7 +3,7 @@ open Typedtree
+ 
+ let jsoo_export_call = "Js_of_ocaml.Js.export"
+ 
+-type texp_apply = { head : expression; args : expression option list }
++type texp_apply = { head : expression; args : apply_arg list }
+ 
+ type jsoo_export = {
+   name : string;
+@@ -20,17 +20,18 @@ let collect_apply_of_exp exp =
+     | Texp_let (_, _, e) -> go all e
+     | Texp_function _ -> all
+     | Texp_apply (e, es) -> { head = e; args = List.map snd es } :: all
+-    | Texp_match (e, _, _) -> go all e
+-    | Texp_try (e, _) -> go all e
+-    | Texp_tuple es -> List.fold_left go all es
++    | Texp_match (e, _, _, _) -> go all e
++    | Texp_try (e, _, _) -> go all e
++    | Texp_tuple es -> List.fold_left go all (List.map snd es)
+     | Texp_construct (_, _, es) -> List.fold_left go all es
+     | Texp_variant (_, Some e) -> go all e
+     | Texp_variant (_, None) -> all
+     | Texp_record { extended_expression = Some e; _ } -> go all e
+     | Texp_record _ -> all
++    | Texp_atomic_loc _ -> all
+     | Texp_field (e, _, _) -> go all e
+     | Texp_setfield (e1, _, _, e2) -> List.fold_left go all [ e1; e2 ]
+-    | Texp_array es -> List.fold_left go all es
++    | Texp_array (_, es) -> List.fold_left go all es
+     | Texp_ifthenelse (e1, e2, Some e3) -> List.fold_left go all [ e1; e2; e3 ]
+     | Texp_ifthenelse (e1, e2, None) -> List.fold_left go all [ e1; e2 ]
+     | Texp_sequence (e1, e2) -> List.fold_left go all [ e1; e2 ]
+@@ -42,8 +43,6 @@ let collect_apply_of_exp exp =
+     | Texp_setinstvar (_, _, _, e) -> go all e
+     | Texp_override (_, es) ->
+         List.fold_left go all (List.map (fun (_, _, e) -> e) es)
+-    | Texp_letmodule (_, _, _, _, e) -> go all e
+-    | Texp_letexception (_, e) -> go all e
+     | Texp_assert (e, _) -> go all e
+     | Texp_lazy e -> go all e
+     | Texp_object _ -> all
+@@ -51,7 +50,7 @@ let collect_apply_of_exp exp =
+     | Texp_letop _ -> all
+     | Texp_unreachable -> all
+     | Texp_extension_constructor _ -> all
+-    | Texp_open (_, e) -> go all e
++    | Texp_struct_item (_, e) -> go all e
+   in
+   go [] exp |> List.rev
+ 
+@@ -85,7 +84,7 @@ let get_jsdoc_of_annotation { attr_name; attr_payload; _ } =
+           {
+             pstr_desc =
+               Pstr_eval
+-                ( { pexp_desc = Pexp_constant (Pconst_string (jsdoc, _, _)); _ },
++                ( { pexp_desc = Pexp_constant { pconst_desc = Pconst_string (jsdoc, _, _); _ }; _ },
+                   _ );
+             _;
+           };
+@@ -97,8 +96,8 @@ let get_export_of_texp_apply { head; args } =
+   match (head.exp_desc, args) with
+   | ( Texp_ident (head, _, _),
+       [
+-        Some { exp_desc = Texp_constant (Const_string (export_name, _, _)); _ };
+-        Some export_expr;
++        Arg { exp_desc = Texp_constant (Const_string (export_name, _, _)); _ };
++        Arg export_expr;
+       ] )
+     when Path.name head = jsoo_export_call ->
+       let jsdoc =
+diff --git a/typegen.ml b/typegen.ml
+index ee2517f..d331f52 100644
+--- a/typegen.ml
++++ b/typegen.ml
+@@ -53,7 +53,7 @@ let rec tygen t =
+         in
+         TsArrow { param; param_optional; param_ty = go' e1; ret_ty = go' e2 }
+     (* [Ttuple [t1;...;tn]] ==> [(t1 * ... * tn)] *)
+-    | Ttuple ts -> TsTup (List.map go' ts)
++    | Ttuple ts -> TsTup (List.map (fun (_, t) -> go' t) ts)
+     (* [Tconstr (`A.B.t', [t1;...;tn], _)] ==> [(t1,...,tn) A.B.t] *)
+     | Tconstr (t, tps, _) -> tygen_poly' (Path.name t) (List.map go' tps)
+     (* [Tobject (`f1:t1;...;fn: tn', `None')] ==> [< f1: t1; ...; fn: tn >]
+@@ -103,6 +103,7 @@ let rec tygen t =
+     (* [Tpoly (ty,tyl)] ==> ['a1... 'an. ty] *)
+     | Tpoly (t, []) -> go' t
+     | Tpoly (t, tps) -> TsTyApp (go' t, List.map go' tps)
++    | Tfunctor _ -> failwith "cannot translate functors"
+     | Tpackage _ -> failwith "cannot translate packages"
+   in
+   let noop () = () in
+diff --git a/util.ml b/util.ml
+index 5e99835..4a6ae9e 100644
+--- a/util.ml
++++ b/util.ml
+@@ -43,3 +43,4 @@ let typkind t =
+   | Tunivar _ -> "univar"
+   | Tpoly _ -> "poly"
+   | Tpackage _ -> "package"
++  | Tfunctor _ -> "functor"

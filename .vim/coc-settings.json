@@ -1,4 +1,12 @@
 {
   "workspace.workspaceFolderCheckCwd": false,
+  "languageserver": {
+    "ocaml": {
+      "command": "opam",
+      "args": ["exec", "--", "ocamllsp"],
+      "filetypes": ["ocaml"],
+      "rootPatterns": ["dune-project"]
+    }
+  },
   "tsserver.tsdk": ".yarn/sdks/typescript/lib"
 }

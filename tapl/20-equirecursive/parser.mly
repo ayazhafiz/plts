@@ -112,6 +112,7 @@ open Language
 
 %start toplevel
 %type < Language.context -> (Language.command list * Language.context) > toplevel
+%right ARROW
 %%
 
 /* ---------------------------------------------------------------------- */
@@ -214,7 +215,7 @@ FieldType:
 ArrowType :
     AType ARROW ArrowType
      { fun ctx -> TyArrow($1 ctx, $3 ctx) }
-  | AType
+  | AType %prec ARROW
             { $1 }
 
 Term :

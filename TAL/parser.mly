@@ -30,8 +30,10 @@
 %token FORALL
 %token EOF
 
+%nonassoc DOT ELSE
 %left PLUS MINUS
 %left TIMES
+%right COLON
 
 %start toplevel_term
 %type <(string * [`VMac of term | `TMac of ty]) list -> term> toplevel_term
@@ -49,7 +51,7 @@ toplevel_term:
   | term EOF { fun ctx -> $1 ctx }
 
 term:
-  | bigterm { fun ctx -> $1 ctx }
+  | bigterm %prec COLON { fun ctx -> $1 ctx }
   | bigterm COLON ty { fun ctx -> Annot($1 ctx, $3 ctx) }
 
 bigterm:

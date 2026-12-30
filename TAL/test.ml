@@ -202,7 +202,7 @@ let a_pp_tests =
 let a_typecheck_tests =
   mk_typecheck_wf_tests (fun t -> to_a t |> A.check_well_typed)
 
-let a_eval_tests =
+let _a_eval_tests =
   mk_eval_tests (fun t -> to_a t |> A.eval |> A.string_of_value)
 
 let tal_pp_tests =
@@ -242,7 +242,7 @@ let () =
       ("[H] Eval", h_eval_tests);
       ("[A] Pretty Printing", a_pp_tests);
       ("[A] Typecheck", a_typecheck_tests);
-      (* ("[A] Eval", a_eval_tests); *)
+      (* ("[A] Eval", _a_eval_tests); *)
       (* TODO: fix eval, problem is with runtime heap ): *)
       ("[TAL] Pretty Printing", tal_pp_tests);
       ("[TAL] Typecheck", tal_typecheck_tests);
