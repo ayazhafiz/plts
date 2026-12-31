@@ -188,7 +188,14 @@ let cases = [
     test "a quotient and remainder of different axes cannot cancel" (fun () ->
       let open Index in
       let e = simplify [10;8] (Add (Scale (Div (Axis 0,3),3), Mod (Axis 1,3))) in
-      Alcotest.(check int) "3*(7/3) + 5%3" 8 (eval [7;5] e)) ];
+      Alcotest.(check int) "3*(7/3) + 5%3" 8 (eval [7;5] e));
+    test "simplifying a child exposes cancellation in reverse order" (fun () ->
+      let open Index in
+      let i = Axis 0 in
+      simplified [23] (Add (Mod (Add (i, Int 0),5), Scale (Div (i,5),5))) i);
+    test "fold a remainder that is constant across the loop" (fun () ->
+      let open Index in
+      simplified [3] (Mod (Div (Add (Int 21, Axis 0),3),5)) (Int 2)) ];
   "7B5", [
     test "one consumer of a flattened transpose" (fun () ->
       compare_lowerings [2;3] (relu (reshape (transpose x) [6])) [|1.;4.;2.;5.;3.;6.|] ());

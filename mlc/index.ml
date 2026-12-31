@@ -98,33 +98,49 @@ let expand ~(src : Tensor.shape) (coords : t list) : t list =
   List.drop (List.length coords - List.length src) coords
   |> List.map2 (fun d c -> if d = 1 then int 0 else c) src
 
-(* Inclusive endpoints. *)
-let analyze (shape : Tensor.shape) (t : t) : t * (int * int) =
-  let zero = (int 0, (0, 0)) in
+(* Each constructor consumes simplified children and returns inclusive bounds. *)
+type analyzed = { expr : t; lo : int; hi : int }
+
+let ranged expr lo hi = { expr = (if lo = hi then Int lo else expr); lo; hi }
+
+let simplify_add a b =
+  match (a.expr, b.expr) with
+  | Int 0, _ -> b
+  | _, Int 0 -> a
+  | Scale (Div (x, d), s), Mod (y, m)
+  | Mod (y, m), Scale (Div (x, d), s) when d = s && d = m && x = y ->
+      (* The sum's bounds still cover x, without another walk over x. *)
+      ranged x (a.lo + b.lo) (a.hi + b.hi)
+  | _ -> ranged (Add (a.expr, b.expr)) (a.lo + b.lo) (a.hi + b.hi)
+
+let simplify_scale a n =
+  if n = 1 then a else ranged (Scale (a.expr, n)) (a.lo * n) (a.hi * n)
+
+let simplify_div a n =
+  valid_denom n;
+  if n = 1 then a else ranged (Div (a.expr, n)) (a.lo / n) (a.hi / n)
+
+let simplify_mod a n =
+  valid_denom n;
+  if a.hi < n then a
+  else if a.lo / n = a.hi / n then
+    ranged (Mod (a.expr, n)) (a.lo mod n) (a.hi mod n)
+  else ranged (Mod (a.expr, n)) 0 (n - 1)
+
+let analyze (shape : Tensor.shape) t =
   let shape = Array.of_list shape in
-  let rec go t =
-    match t with
-    | Int n -> (t, (n, n))
-    | Axis i -> (t, (0, shape.(i) - 1))
-    | Add (m, n) -> (
-        match (go m, go n) with
-        | m, (_, (0, 0)) | (_, (0, 0)), m -> m
-        | (m, (l, u)), (n, (l', u')) -> (add m n, (l + l', u + u')))
-    | Scale (m, 1) -> go m
-    | Scale (_, 0) -> zero
-    | Scale (m, n) ->
-        let m, (l, u) = go m in
-        (scale m n, (l * n, u * n))
-    | Div (m, 1) -> go m
-    | Div (m, n) ->
-        let m, (l, u) = go m in
-        if u < n then zero else (div m n, (l / n, u / n))
-    | Mod (_, 1) -> zero
-    | Mod (m, n) ->
-        let m, (l, u) = go m in
-        if u < n then (m, (l, u)) else (mod_ m n, (0, n - 1))
+  let rec go = function
+    | Int n -> ranged (Int n) n n
+    | Axis i -> ranged (Axis i) 0 (shape.(i) - 1)
+    | Add (x, y) -> simplify_add (go x) (go y)
+    | Scale (x, n) -> simplify_scale (go x) n
+    | Div (x, n) -> simplify_div (go x) n
+    | Mod (x, n) -> simplify_mod (go x) n
   in
   go t
 
-let bounds (shape : Tensor.shape) (t : t) : int * int = analyze shape t |> snd
-let simplify (shape : Tensor.shape) (t : t) : t = analyze shape t |> fst
+let bounds shape t =
+  let a = analyze shape t in
+  (a.lo, a.hi)
+
+let simplify shape t = (analyze shape t).expr
