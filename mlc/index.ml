@@ -166,11 +166,13 @@ let step (axis : int) (address : t) : int option =
     | Some m, Some n -> Some (op m n)
   in
   let rec go = function
-    | Int n -> Some n
+    | Int _ -> Some 0
     | Axis i -> if i = axis then Some 1 else Some 0
     | Add (m, n) -> combine ( + ) (go m) (go n)
     | Scale (m, n) -> combine ( * ) (go m) (Some n)
-    | Div (m, n) | Mod (m, n) ->
+    | Div (m, n) ->
         Option.bind (go m) (fun m -> if m mod n = 0 then Some (m / n) else None)
+    | Mod (m, n) ->
+        Option.bind (go m) (fun m -> if m mod n = 0 then Some 0 else None)
   in
   go address
