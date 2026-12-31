@@ -10,6 +10,8 @@ type 'a op =
   | Matmul of 'a * 'a
   | Permute of 'a * int list
   | Reshape of 'a * int list
+  | Windows of 'a * (int * int) * int
+  | Fold_windows of 'a * int list * int
   | Relu of 'a
   | Positive of 'a
   | Expand of 'a * int list
@@ -59,7 +61,7 @@ let eval (inp : float array) (e : expr) : float =
     | Add (a, b) -> a +. b
     | Mul (a, b) -> a *. b
     | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _
-    | Reshape _ ->
+    | Reshape _ | Windows _ | Fold_windows _ ->
         invalid_arg "use Tensor.eval for tensor operations"
   in
   memo_fold apply e
@@ -76,6 +78,8 @@ let reverse_topo roots =
       | Positive a
       | Expand (a, _)
       | Sum_to (a, _)
+      | Windows (a, _, _)
+      | Fold_windows (a, _, _)
       | Reshape (a, _) ->
           walk a
       | Add (a, b) | Mul (a, b) | Matmul (a, b) ->
@@ -120,7 +124,7 @@ let reverse ~zero ~pullback (l : expr) ~(wrt : expr list) : expr list =
             add_grad a.id (mul b dl_de);
             add_grad b.id (mul a dl_de)
         | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _
-        | Reshape _ ->
+        | Reshape _ | Windows _ | Fold_windows _ ->
             pullback ~add_grad e dl_de);
         go rest
   in
@@ -219,7 +223,7 @@ let emit_c (roots : expr list) : string =
     | Add (m, n) -> fprintf ppf "%a + %a" ident m.id ident n.id
     | Mul (m, n) -> fprintf ppf "%a * %a" ident m.id ident n.id
     | Matmul _ | Permute _ | Relu _ | Positive _ | Expand _ | Sum_to _
-    | Reshape _ ->
+    | Reshape _ | Windows _ | Fold_windows _ ->
         invalid_arg "tensor loops are not implemented in the scalar backend"
   in
   let pp_expr ppf e = fprintf ppf "float %a = %a;" ident e.id op e.op in

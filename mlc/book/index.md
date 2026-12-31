@@ -6,6 +6,8 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 
 ## Chapter 7 · From views to convolution
 
+**Two hours offline?** Run `mlc/run flight` before disconnecting. Open `mlc/flight.md` in your editor. The [CNN route](./7.md#7e) goes from 7E to 7G, then 7F and 7H. It uses the compiler through 7B52. Leave the symbolic migration, padding and batched products for later.
+
 [Follow a pixel through four patches](./7.md). Train a convolutional digit classifier with the same compiler. Start in `mlc/movement.ml` with `mlc/run test 7A 0`.
 
 | Lab | Question |

@@ -87,7 +87,7 @@ let () =
         | "channels" -> [10;13;13;4], Movement.permute x [0;3;1;2]
         | _ -> invalid_arg layout in
       let n = numel shape in
-      let g = check [|shape|] [relu (Movement.reshape src [10;n/10])] in
+      let g = check [|shape|] [relu (Tensor.reshape src [10;n/10])] in
       let _, p, plan = Loops.plan ~symbolic:(policy = "symbolic") g in
       Printf.printf "%d %d\n%s" n (List.length p.kernels) (Loops.emit ~plan p)
   | [ _; "cnn" ] ->

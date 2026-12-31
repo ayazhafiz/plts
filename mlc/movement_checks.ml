@@ -324,7 +324,24 @@ let cases = [
     test "stride two, two channels, discard incomplete tail" (fun () ->
       unary [1;1;5;2] (windows x ~kernel:(1,2) ~stride:2) [1;1;2;1;2;2] (seq 8));
     test "filter wider than image" (fun () -> reject image (fun x -> windows x ~kernel:(1,4) ~stride:1));
-    test "zero stride" (fun () -> reject image (fun x -> windows x ~kernel:(1,1) ~stride:0)) ];
+    test "zero stride" (fun () -> reject image (fun x -> windows x ~kernel:(1,1) ~stride:0));
+    test "geometry only: ten MNIST images" (fun () ->
+      Tensor_checks.shapes "MNIST" ["patches"] [|[10;28;28;1]|]
+        [windows x ~kernel:(3,3) ~stride:2] [[10;13;13;3;3;1]]);
+    test "reject wrong rank, empty kernel, negative step and partial first patch" (fun () ->
+      List.iter (fun (src,kernel,stride) ->
+        invalid (Printf.sprintf "%s kernel=%dx%d step=%d" (show_shape src) (fst kernel) (snd kernel) stride)
+          (fun () -> check [|src|] [windows x ~kernel ~stride]))
+        [ [3;3;1],(1,1),1; image,(0,1),1; image,(1,2),-1; image,(4,2),2 ]);
+    test "permuted input: windows share storage and respect physical strides" (fun () ->
+      let y = windows (permute x [0;2;1;3]) ~kernel:(2,2) ~stride:1 in
+      let shape = [1;2;3;1] in
+      let p = Loops.lower (check [|shape|] [y]) in
+      Alcotest.(check int) "no copy for a window view" 0 (List.length p.kernels);
+      unary shape y [1;2;1;2;2;1] [|1.;4.;2.;5.;2.;5.;3.;6.|]);
+    test "two rows and two columns between patch origins" (fun () ->
+      unary [1;4;4;1] (windows x ~kernel:(2,2) ~stride:2) [1;2;2;2;2;1]
+        [|1.;2.;5.;6.;3.;4.;7.;8.;9.;10.;13.;14.;11.;12.;15.;16.|]) ];
   "7F", [
     test "overlap adds contributions" (fun () ->
       unary image (derivative [|image|] (patches x) x) image [|1.;2.;1.;2.;4.;2.;1.;2.;1.|]);
@@ -347,7 +364,16 @@ let cases = [
       example shapes [|seq 12;seq 12|] (derivative shapes y x) s [|1.;3.;5.;7.;9.;11.;2.;4.;6.;8.;10.;12.|]);
     test "sum batch contributions to shared weights" (fun () ->
       let shapes = [|[2;1;2];[2;1]|] in
-      example shapes [|seq 4;seq 2|] (derivative shapes (batched_matmul x w) w) [2;1] [|4.;6.|]) ];
+      example shapes [|seq 4;seq 2|] (derivative shapes (batched_matmul x w) w) [2;1] [|4.;6.|]);
+    test "unequal contributions land on the same pixel" (fun () ->
+      let src = [1;1;3;1] in
+      let shapes = [|src;[1;1;2;1;2;1]|] in
+      let y = mul (windows x ~kernel:(1,2) ~stride:1) w in
+      example shapes [|seq 3;[|2.;3.;7.;11.|]|] (derivative shapes y x) src [|2.;10.;11.|]);
+    test "stride leaves gaps and an unread tail" (fun () ->
+      let src = [1;1;6;1] in
+      let y = windows x ~kernel:(1,2) ~stride:3 in
+      unary src (derivative [|src|] y x) src [|1.;1.;0.;1.;1.;0.|]) ];
   "7G", [
     test "asymmetric filter is not flipped" (fun () ->
       example [|image;filter_shape|] bindings (conv ()) [1;2;2;1] [|0.;2.;6.;8.|]);
@@ -365,5 +391,15 @@ let cases = [
         [2;1;1;2] [|7.;10.;15.;22.|]);
     test "shared filter gradient" (fun () ->
       let shapes = [|image;filter_shape|] in
-      example shapes bindings (derivative shapes (conv ()) w) filter_shape [|12.;16.;24.;28.|]) ];
+      example shapes bindings (derivative shapes (conv ()) w) filter_shape [|12.;16.;24.;28.|]);
+    test "a vertical edge and its opposite have opposite signs" (fun () ->
+      example [|image;filter_shape|] [|[|0.;1.;0.;0.;1.;0.;0.;1.;0.|];[|1.;-1.;1.;-1.|]|]
+        (conv ()) [1;2;2;1] [|-2.;2.;-2.;2.|]);
+    test "rectangular patch, two channels, two filters" (fun () ->
+      let image = [1;1;3;2] and filter = [1;2;2;2] in
+      example [|image;filter|] [|seq 6;[|1.;0.;0.;1.;-1.;0.;0.;2.|]|]
+        (conv2d ~image ~filter ~stride:1 x w) [1;1;2;2] [|-2.;10.;-2.;16.|]);
+    test "image gradient counts signed votes from each filter position" (fun () ->
+      let shapes = [|image;filter_shape|] in
+      example shapes bindings (derivative shapes (conv ()) x) image [|1.;3.;2.;1.;2.;1.;0.;-1.;-1.|]) ];
   "7H", [test "one active patch, full compiled training step" cnn_step] ]

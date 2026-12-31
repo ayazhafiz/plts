@@ -1,4 +1,5 @@
 _build/
+/mlc/flight.md
 /_opam/
 .venv/
 __pycache__/

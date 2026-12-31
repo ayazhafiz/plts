@@ -58,6 +58,10 @@ type kernel = {
 type program = { kernels : kernel list; outputs : (shape * view) list }
 [@@deriving show]
 
+(* 7E. The incoming view may already be permuted. Keep its base. *)
+let window_view (_image : view) ~stride:(_ : int) : view =
+  failwith "7E: window_view"
+
 let lower ?(symbolic = false) (g : checked) : program =
   if symbolic then failwith "7B5: lower symbolic addresses";
   let topo, _ = schedule g.roots in
@@ -78,6 +82,8 @@ let lower ?(symbolic = false) (g : checked) : program =
     let lowering =
       match e.op with
       | Slot _ -> `Viewof result
+      | Windows (x, _, stride) -> `Viewof (window_view (view x) ~stride)
+      | Fold_windows (_patches, _, _stride) -> failwith "7F: lower overlapping writes"
       | Permute (x, order) ->
           let v = view x in
           `Viewof { v with strides = List.map (List.nth v.strides) order }

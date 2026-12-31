@@ -13,6 +13,8 @@ let counts graphs =
     | Expand _ -> "Expand"
     | Sum_to _ -> "Sum_to"
     | Reshape _ -> "Reshape"
+    | Windows _ -> "Windows"
+    | Fold_windows _ -> "Fold_windows"
   in
   let rows = Hashtbl.create 16 in
   List.iteri
@@ -60,6 +62,9 @@ let ir ?shape inputs outputs roots =
               (String.concat "; " (List.map string_of_int shape))
           ^ "]"
       | Relu a -> "relu " ^ a
+      | Windows (a, (h, w), s) -> Printf.sprintf "windows %s %dx%d step %d" a h w s
+      | Fold_windows (a, shape, s) ->
+          Printf.sprintf "fold_windows %s %s step %d" a (Tensor.show_shape shape) s
       | Positive a -> "positive " ^ a
       | Expand (a, dims) | Sum_to (a, dims) ->
           let op = match e.op with Expand _ -> "expand" | _ -> "sum_to" in

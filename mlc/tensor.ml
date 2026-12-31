@@ -40,6 +40,11 @@ let can_expand src dst =
   in
   walk (List.rev src, List.rev dst)
 
+(* 7E. NHWC -> [batch; patch_y; patch_x; dy; dx; channel].
+   Reject bad geometry with Invalid_argument before doing any division. *)
+let window_shape (_image : shape) ~kernel:(_ : int * int) ~stride:(_ : int) : shape =
+  failwith "7E: window_shape"
+
 (* 2B: operands have already been checked. Add Expand and Sum_to in 2D. *)
 let infer_op (inputs : shape array) (e : shape op) : shape =
   let error reason =
@@ -74,6 +79,11 @@ let infer_op (inputs : shape array) (e : shape op) : shape =
     | Sum_to (src, dst) ->
         if not (can_expand dst src) then error "cannot sum_to";
         dst
+    | Windows (src, kernel, stride) -> window_shape src ~kernel ~stride
+    | Fold_windows (patches, image, stride) -> (
+        match patches with
+        | [_; _; _; h; w; _] when patches = window_shape image ~kernel:(h,w) ~stride -> image
+        | _ -> error "patches do not match image")
     | Reshape (e, shape) ->
         if numel e <> numel shape then error "shape sizes don't match";
         shape
@@ -149,6 +159,13 @@ let iter_broadcast ~(small : shape) ~(large : shape) (f : broadcaster) : unit =
       let large_offset = dotprod large_strides coords in
       f small_offset large_offset)
 
+(* Slow reference for 7E/F, independent of the compiler's stride arithmetic. *)
+let iter_windows image patches stride f =
+  iter_coords patches (function
+    | [b; y; x; dy; dx; c] as p ->
+        f (offset image [b; y * stride + dy; x * stride + dx; c]) (offset patches p)
+    | _ -> assert false)
+
 let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
     buffer =
   match op with
@@ -189,6 +206,14 @@ let eval_op (bindings : buffer array) (dst : shape) (op : (shape * buffer) op) :
       iter_broadcast ~small:dst_shape ~large:src_shape (fun dst_i src_i ->
           r.(dst_i) <- r.(dst_i) +. src_buf.(src_i));
       r
+  | Windows ((src, a), _, stride) ->
+      let r = Array.make (numel dst) 0. in
+      iter_windows src dst stride (fun i p -> r.(p) <- a.(i));
+      r
+  | Fold_windows ((src, a), _, stride) ->
+      let r = Array.make (numel dst) 0. in
+      iter_windows dst src stride (fun i p -> r.(i) <- r.(i) +. a.(p));
+      r
   | Reshape ((_, a), _) -> a
 
 let eval bindings { roots; shape } =
@@ -220,6 +245,8 @@ let gradient (inputs : shape array) (loss : expr) ~(wrt : expr list) : expr list
     | Expand (x, _) -> add_grad x.id @@ sum_to dl_de (checked.shape x.id)
     | Sum_to (x, _) -> add_grad x.id @@ expand dl_de (checked.shape x.id)
     | Reshape (x, _) -> add_grad x.id @@ reshape dl_de (checked.shape x.id)
+    | Windows (_x, _, _stride) -> failwith "7F: propagate through windows"
+    | Fold_windows _ -> invalid_arg "second derivatives of windows are not in 7F"
     | Slot _ | Const _ | Add _ | Mul _ -> assert false
   in
 

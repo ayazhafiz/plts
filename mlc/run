@@ -28,6 +28,7 @@ Only update writes snapshots. File paths are relative to your current directory.
 commands = parser.add_subparsers(dest="command", required=True)
 commands.add_parser("setup", help="install the course OCaml toolchain in the local opam switch")
 commands.add_parser("list", help="list labs and case numbers")
+commands.add_parser("flight", help="prepare the offline CNN workbook, check the toolchain and cache MNIST")
 commands.add_parser("reshape", help="7B5: compare materialized and symbolic C on MNIST shapes")
 digits = commands.add_parser("mnist", help="inspect, benchmark or train the MNIST model")
 digits.add_argument("mode", choices=["preview", "c", "asm", "bench", "tune", "overfit", "train", "test", "student",
@@ -131,6 +132,28 @@ if args.command == "setup":
     subprocess.run(["opam", "install", "--switch=.", "--update-invariant", compiler, *packages],
                    cwd=root, check=True)
     print('From the PLTS root, run: eval "$(opam env --switch=. --set-switch)"')
+    sys.exit(0)
+
+if args.command == "flight":
+    # Keep a writable notebook outside _build. Never overwrite the student's answers.
+    notes = root / 'mlc/flight.md'
+    if not notes.exists():
+        chapter = (root / 'mlc/book/7.md').read_text(encoding='utf-8')
+        labs = dict(re.findall(r'^## (7[EFGH]) · (.*?)</Defense>', chapter, re.MULTILINE | re.DOTALL))
+        with notes.open('x', encoding='utf-8') as out:
+            print('# Train a convolutional digit classifier\n', file=out)
+            for lab in ('7E', '7G', '7F', '7H'):
+                body = labs[lab].replace(f'<Defense exercise="{lab}">', '### Required question')
+                print(f'## {lab} · {body.strip()}\n\nMy answer: \n', file=out)
+    print('Open mlc/flight.md in your editor. Answers stay local. Rerunning keeps your edits.', flush=True)
+    for tool in ('dune', 'cc'):
+        if not shutil.which(tool):
+            sys.exit(f'Missing {tool}. Activate the PLTS opam switch and check your C toolchain.')
+    subprocess.run(['dune', 'build', 'mlc/check.exe', 'mlc/mnist.exe'], cwd=root, check=True)
+    subprocess.run([sys.executable, __file__, 'test', '7B52'], check=True)
+    print('Checking the native training path with the existing dense model…', flush=True)
+    subprocess.run([sys.executable, __file__, 'mnist', 'overfit'], check=True)
+    print('Ready offline. Keep _build/mnist. Start with mlc/run test 7E 4 (expected to fail).')
     sys.exit(0)
 
 if args.command == "runtime":

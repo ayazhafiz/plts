@@ -42,6 +42,7 @@ let emit (graph : checked) =
       | _ -> line "  float %s[%d];" dst count);
       match e.op with
       | Slot i -> line "  const float *%s = in[%d];" dst i
+      | Windows _ | Fold_windows _ -> invalid_arg "windows require the loop backend"
       | Const f -> line "  %s[0] = %h;" dst f
       | Add (a, b) ->
           pointwise (Printf.sprintf "%s[i] + %s[i]" (name a) (name b))

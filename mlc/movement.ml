@@ -9,8 +9,8 @@ let pad (_ : expr) (_ : (int * int) list) : expr = failwith "7C: pad"
 let reduce (_ : expr) ~axes:(_ : int list) : expr = failwith "7D: reduce"
 let batched_matmul (_ : expr) (_ : expr) : expr = failwith "7D: batched_matmul"
 
-let windows (_ : expr) ~kernel:(_ : int * int) ~stride:(_ : int) : expr =
-  failwith "7E: windows"
+(* 7E: implement the shape in Tensor and the view in Loops. *)
+let windows x ~kernel ~stride = reify (Windows (x, kernel, stride))
 
 (* 7F extends Tensor.gradient directly. 7G builds an ordinary graph. *)
 let conv2d ~image:(_ : shape) ~filter:(_ : shape) ~stride:(_ : int) (_ : expr)

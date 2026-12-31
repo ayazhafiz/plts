@@ -1,5 +1,7 @@
 # Compiling a training step
 
+**Offline CNN lab (2–3 hours).** From the PLTS root with your course switch active, run `mlc/run flight` before disconnecting. It builds the exercises, runs the previous model to verify native execution and cache MNIST, and creates `mlc/flight.md`. Open that file in your editor and write answers directly in it. It is ignored by Git and never overwritten. Keep `_build/mnist` until you land. No Node, web server or new Python packages required. Without data, every exercise through the synthetic training step still works.
+
 [Chapter 5](book/5.md) schedules the same MNIST program. Start in [schedule.ml](schedule.ml) with `./mlc/run test 5A`. The original compiler stays available as `base`. After 5C, compare with `./mlc/run mnist bench --schedule greedy`. Use `c`, `asm` or `train` instead of `bench` to inspect or train. The later schedules are `tiled` and `blocked`.
 
 After [Chapter 3](book/3.md), start [Chapter 4](book/4.md) with `./mlc/run mnist preview` and `./mlc/run test 4A`. The model lives in [digits.ml](digits.ml). Once you implement it, `./mlc/run mnist train` compiles a full step once and runs it across MNIST. Python 3 handles data and measurement; the generated C computes the updates.
