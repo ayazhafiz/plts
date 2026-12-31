@@ -113,15 +113,15 @@ let analyze (shape : Tensor.shape) (t : t) : t * (int * int) =
     | Scale (_, 0) -> zero
     | Scale (m, n) ->
         let m, (l, u) = go m in
-        (m, (l * n, u * n))
+        (scale m n, (l * n, u * n))
     | Div (m, 1) -> go m
     | Div (m, n) ->
         let m, (l, u) = go m in
-        if u < n then zero else (m, (l / n, u / n))
+        if u < n then zero else (div m n, (l / n, u / n))
     | Mod (_, 1) -> zero
     | Mod (m, n) ->
         let m, (l, u) = go m in
-        if u < n then (m, (l, u)) else (m, (0, u - 1))
+        if u < n then (m, (l, u)) else (mod_ m n, (0, n - 1))
   in
   go t
 
