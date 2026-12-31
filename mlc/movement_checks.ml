@@ -75,6 +75,18 @@ let compare_lowerings shape root expected () =
     Tensor_checks.buffers label ["result"] [expected] (List.hd results))
     [false, 2, "copy"; true, 1, "symbolic"]
 
+let symbolic_run ?(schedule = Fun.id) ?block shapes data roots count expected () =
+  let g = check shapes roots in
+  let labels = List.map (fun e -> show_shape (g.shape e.id)) roots in
+  Tensor_checks.buffers "interpreter" labels expected (eval data g);
+  let _, p, plan = Loops.plan ~symbolic:true ~schedule g in
+  let code = Loops.emit ?block ~plan p in
+  Tensor_checks.observe "\n%s\n%s\n" (Loops.show_program p) code;
+  Alcotest.(check int) "kernels after fusion" count (List.length p.kernels);
+  let sizes = List.map (fun e -> numel (g.shape e.id)) roots in
+  let actual = List.hd (C_runner.run_buffers code sizes [data]) in
+  Tensor_checks.buffers "native" labels expected actual
+
 let cases = [
   "7A", [
     test "a three-cycle changes axes without a copy" (fun () ->
@@ -120,9 +132,9 @@ let cases = [
       match p.kernels, p.outputs with
       | [k], [(shape, result)] ->
           Tensor_checks.dims "copy loop axes" [3;2] k.iter_axes;
-          Tensor_checks.dims "copy write strides" [2;1] k.dst.strides;
+          check_offsets "copy writes" k.iter_axes [2;1] k.dst;
           Tensor_checks.dims "result shape" [6] shape;
-          Tensor_checks.dims "result read strides" [1] result.strides;
+          check_offsets "result reads" shape [1] result;
           Alcotest.(check bool) "read from the copy" true (result.base = k.dst.base)
       | _ -> Alcotest.fail "expected one copy kernel and one output") ];
   "7B2", [
@@ -196,6 +208,76 @@ let cases = [
     test "fold a remainder that is constant across the loop" (fun () ->
       let open Index in
       simplified [3] (Mod (Div (Add (Int 21, Axis 0),3),5)) (Int 2)) ];
+  "7B51", [
+    test "swap simultaneously, never rewrite a replacement" (fun () ->
+      let open Index in
+      let e = substitute [Axis 1; Axis 0] (Add (Scale (Axis 0, 3), Axis 1)) in
+      coordinates [e] [2;1] [5]);
+    test "split inside quotient and remainder" (fun () ->
+      let open Index in
+      let p = Add (Scale (Axis 0, 3), Axis 1) in
+      let e = substitute [p] (Add (Scale (Mod (Axis 0, 2), 3), Div (Axis 0, 2))) in
+      List.iteri (fun i n -> coordinates [e] [i/3;i mod 3] [n]) [0;3;1;4;2;5]);
+    test "a three-cycle can duplicate and drop coordinates" (fun () ->
+      let open Index in
+      let e = Add (Scale (Axis 0,12), Add (Scale (Axis 1,4), Axis 2)) in
+      let rotated = substitute [Axis 2; Axis 0; Axis 1] e in
+      coordinates [rotated] [2;3;1] [23];
+      coordinates [substitute [Axis 0; Int 1; Axis 0] rotated] [1] [17]);
+    test "rank zero has no bindings" (fun () ->
+      coordinates [Index.substitute [] (Index.Int 7)] [] [7]) ];
+  "7B52", [
+    test "sum all occurrences, including signed coefficients" (fun () ->
+      let open Index in
+      let e = Scale (Add (Scale (Axis 1, 4), Axis 1), -2) in
+      Alcotest.(check (option int)) "step in j" (Some (-10)) (step 1 e));
+    test "a nonlinear neighbor does not hide a known step" (fun () ->
+      let open Index in
+      let e = Add (Scale (Axis 0, 6), Mod (Axis 1, 3)) in
+      Alcotest.(check (list (option int))) "i,j,k" [Some 6;None;Some 0]
+        (List.map (fun i -> step i e) [0;1;2]));
+    test "two equal samples do not prove invariance" (fun () ->
+      let open Index in
+      Alcotest.(check (option int)) "floor(i/2)" None (step 0 (Div (Axis 0,2))));
+    test "simplification exposes a unit step" (fun () ->
+      let open Index in
+      Alcotest.(check (option int)) "i % 4" (Some 1)
+        (step 0 (simplify [4] (Mod (Axis 0,4))))) ];
+  "7B53", [
+    test "a singleton output axis can disappear from the address" (fun () ->
+      let open Loops in
+      let k = {dst=fixture (`Node 0) [0;0]; dst_shape=[1]; iter_axes=[1;3];
+               mode=accumulating [1]; expr=Load (fixture (`Slot 0) [3;1])} in
+      Alcotest.(check bool) "only axis 1 reduces" true (Schedule.legal k [1;0]));
+    test "retain reduced axes even if their trip count is one" (fun () ->
+      let p = Loops.lower (check [|[1;3;2]|] [sum_to x [3;1]]) in
+      let k = List.hd p.kernels in
+      Alcotest.(check bool) "reverse two reductions" false (Schedule.legal k [2;1;0]);
+      Alcotest.(check bool) "move independent axis" true (Schedule.legal k [1;0;2]));
+    test "split one reduction, then move the output axis" (fun () ->
+      let p = Loops.lower (check [|[4;3;2]|] [sum_to x [3;1]]) in
+      let k = Schedule.split (List.hd p.kernels) ~axis:0 ~factor:2 in
+      let k = Schedule.permute k [2;0;1;3] in
+      Alcotest.(check (list int)) "new reduction positions" [1;2;3]
+        (List.filter (Schedule.is_accumulator k) (Schedule.axes k))) ];
+  "7B54", [
+    test "a view returned directly needs no kernel"
+      (symbolic_run [|[2;3]|] [|seq 6|] [reshape (transpose x) [6]] 0 [[|1.;4.;2.;5.;3.;6.|]]);
+    test "same shape, same buffer, two different reads"
+      (symbolic_run [|[2;3]|] [|seq 6|]
+         [add (reshape (transpose x) [6]) (reshape x [6])] 1 [[|2.;6.;5.;9.;8.;12.|]]);
+    test "fusion cannot drop a remapping between equal iteration spaces"
+      (let a = relu x in
+       symbolic_run [|[2;3]|] [|[|-1.;2.;3.;4.;-5.;6.|]|]
+         [relu (reshape (transpose a) [2;3])] 2 [[|0.;4.;2.;0.;3.;6.|]]);
+    test "greedy scheduling preserves a nonlinear read into a sum"
+      (symbolic_run ~schedule:(fun p -> {p with kernels=List.map (Schedule.transform Greedy) p.kernels})
+         [|[2;3]|] [|seq 6|] [sum_to (reshape (transpose x) [2;3]) [3]] 1 [[|6.;7.;8.|]]);
+    test "blocked product splits and permutes a nonlinear input"
+      (symbolic_run ~block:Schedule.block
+         ~schedule:(fun p -> {p with kernels=List.map (Schedule.transform (Blocked (2,2))) p.kernels})
+         [|[2;3];[3;2]|] [|seq 6;seq 6|] [matmul (reshape (transpose x) [2;3]) w]
+         1 [[|23.;30.;44.;58.|]]) ];
   "7B5", [
     test "one consumer of a flattened transpose" (fun () ->
       compare_lowerings [2;3] (relu (reshape (transpose x) [6])) [|1.;4.;2.;5.;3.;6.|] ());

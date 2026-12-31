@@ -144,3 +144,11 @@ let bounds shape t =
   (a.lo, a.hi)
 
 let simplify shape t = (analyze shape t).expr
+
+(* 7B51. Each old axis has a replacement in the new loop's vocabulary. *)
+let substitute (_coords : t list) (_address : t) : t =
+  failwith "7B51: substitute simultaneously"
+
+(* 7B52. Ask about one axis. None means the step is unknown. *)
+let step (_axis : int) (_address : t) : int option =
+  failwith "7B52: estimate one axis"

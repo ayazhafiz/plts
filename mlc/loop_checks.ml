@@ -39,15 +39,14 @@ let live =
 let layout name shape root base expected =
   test name (fun () ->
       let program = lower (check [| shape |] [ root ]) in
-      let v =
+      let axes, v =
         match program.outputs with
-        | [ (_, v) ] -> v
+        | [ output ] -> output
         | outputs -> Alcotest.failf "expected one output, got %d" (List.length outputs)
       in
-      observe "3B  %s: %s strides %s\n" name (show_tag v.base)
-        (show_shape v.strides);
+      observe "3B  %s: %s %s\n" name (show_tag v.base) (Index.show (address v));
       yes "view retains its backing value" (v.base = base.id);
-      dims "steps in backing buffer" expected v.strides)
+      check_offsets "backing buffer" axes expected v)
 
 let x = input 0
 and y = input 1
@@ -69,7 +68,7 @@ let views =
     layout "interior broadcast" [ 2; 1; 4 ]
       (expand x [ 3; 2; 5; 4 ])
       x [ 0; 4; 0; 1 ];
-    layout "preserve an unchanged singleton stride" [ 1; 3 ]
+    layout "preserve reads across an unchanged singleton" [ 1; 3 ]
       (expand x [ 5; 1; 3 ])
       x [ 0; 3; 1 ];
     layout "transpose reads the reduction result" [ 2; 3 ] (transpose totals)

@@ -15,6 +15,10 @@ Train a network by hand, then build a compiler that generates gradients. Use you
 | [7B2 · Index expressions](./7.md#7b2) | What can a stride fail to express? |
 | [7B3 · Compose views](./7.md#7b3) | Which pixel does the consumer need? |
 | [7B4 · Prove bounds](./7.md#7b4) | When can we erase a remainder? |
+| [7B51 · Substitute](./7.md#7b51) | What happens to a load when we split a loop? |
+| [7B52 · Estimate movement](./7.md#7b52) | Which axis has a predictable step? |
+| [7B53 · Track reductions](./7.md#7b53) | Does a constant address imply a reduction? |
+| [7B54 · One layout](./7.md#7b54) | Can every kernel use symbolic addresses? |
 | [7B5 · Measure](./7.md#7b5) | Does avoiding a copy help on your CPU? |
 | [7C · Slice and pad](./7.md#7c) | What if a requested pixel has no address? |
 | [7D · Batched products](./7.md#7d) | Which matrices meet, and which axes disappear? |

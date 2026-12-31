@@ -4,23 +4,34 @@ open Check_helpers
 
 let ints = Alcotest.(check (list int))
 
-let kernel =
-  Alcotest.testable (fun f k -> Format.pp_print_string f (show_kernel k)) ( = )
+(* Compare every address in these small fixtures, independent of AST spelling. *)
+let accesses axes v =
+  let offsets = ref [] in
+  Tensor.iter_coords axes (fun p -> offsets := Index.eval p (address v) :: !offsets);
+  (v.base, !offsets)
 
-let load n strides = Load { base = `Slot n; strides }
+let kernel =
+  let trace k =
+    let at = accesses k.iter_axes in
+    (k.mode, k.dst_shape, k.iter_axes, at k.dst, map_expr at k.expr)
+  in
+  Alcotest.testable (fun f k -> Format.pp_print_string f (show_kernel k))
+    (fun a b -> trace a = trace b)
+
+let load n strides = Load (fixture (`Slot n) strides)
 
 let product =
   {
-    dst = { base = `Node 0; strides = [ 8; 1; 0 ] };
+    dst = fixture (`Node 0) [ 8; 1; 0 ];
     dst_shape = [ 6; 8 ];
     iter_axes = [ 6; 8; 5 ];
-    mode = Accumulate;
+    mode = accumulating [2];
     expr = Mul (load 0 [ 5; 0; 1 ], load 1 [ 0; 1; 8 ]);
   }
 
 let point =
   {
-    dst = { base = `Node 1; strides = [ 3; 1 ] };
+    dst = fixture (`Node 1) [ 3; 1 ];
     dst_shape = [ 2; 3 ];
     iter_axes = [ 2; 3 ];
     mode = Store;
@@ -30,7 +41,7 @@ let point =
 
 let scalar =
   {
-    dst = { base = `Node 2; strides = [] };
+    dst = fixture (`Node 2) [];
     dst_shape = [];
     iter_axes = [];
     mode = Store;
@@ -49,7 +60,7 @@ let permutations n =
 
 (* Independent oracle: record which source offsets arrive at each output,
    in order. Enumerate coordinates, not the student's legality predicate. *)
-let trace k axes =
+let trace k strides axes =
   let result = Array.make (Tensor.numel k.dst_shape) [] in
   let src = Tensor.strides k.iter_axes in
   let rec visit x y = function
@@ -58,7 +69,7 @@ let trace k axes =
         for i = 0 to List.nth k.iter_axes a - 1 do
           visit
             (x + (i * List.nth src a))
-            (y + (i * List.nth k.dst.strides a))
+            (y + (i * List.nth strides a))
             more
         done
   in
@@ -76,35 +87,35 @@ let reductions f =
     in
     let k =
       {
-        product with
-        dst = { product.dst with strides };
+        dst = fixture product.dst.base strides;
+        mode = accumulating (List.filter (fun i -> List.nth shape i = 1) [0;1;2;3]);
         dst_shape = shape;
         iter_axes = axes;
         expr = load 0 (Tensor.strides axes);
       }
     in
-    let original = trace k [ 0; 1; 2; 3 ] in
-    f k (fun p -> trace k p = original)
+    let original = trace k strides [ 0; 1; 2; 3 ] in
+    f k strides (fun p -> trace k strides p = original)
   done
 
 let legality () =
-  reductions (fun k valid ->
+  reductions (fun k strides valid ->
       List.iter
         (fun p ->
           let label =
             Printf.sprintf "dst=%s order=%s"
-              (Tensor.show_shape k.dst.strides)
+              (Tensor.show_shape strides)
               (Tensor.show_shape p)
           in
           Alcotest.(check bool) label (valid p) (legal k p))
         (permutations 4))
 
 let greedy () =
-  reductions (fun k valid ->
+  reductions (fun k strides valid ->
       let key p =
         List.rev_map
           (fun a ->
-            let d = List.nth k.dst.strides a in
+            let d = List.nth strides a in
             (d + List.nth (Tensor.strides k.iter_axes) a, d = 0, -a))
           p
       in
@@ -112,7 +123,7 @@ let greedy () =
       let best =
         List.hd (List.sort (fun a b -> compare (key a) (key b)) candidates)
       in
-      ints ("greedy for dst=" ^ Tensor.show_shape k.dst.strides) best (order k))
+      ints ("greedy for dst=" ^ Tensor.show_shape strides) best (order k))
 
 let native strategy =
   let open Tensor in
@@ -206,9 +217,9 @@ let outlined k capacities sizes expected =
   let p, actual = Tune.outline ~size:(fun id -> List.assoc id capacities) k in
   ints "input capacities in slot order" sizes actual;
   Alcotest.(check (list kernel)) "single kernel" [expected] p.kernels;
-  let result = { k.dst with strides = Tensor.strides k.dst_shape } in
+  let result = fixture k.dst.base (Tensor.strides k.dst_shape) in
   Alcotest.(check (list (pair (list int) (testable (fun f v ->
-      Format.pp_print_string f (show_view v)) (=)))))
+      Format.pp_print_string f (show_view v)) (fun a b -> accesses k.dst_shape a = accesses k.dst_shape b)))))
     "dense result view" [k.dst_shape, result] p.outputs;
   p
 
@@ -257,7 +268,8 @@ let cases =
               {
                 product with
                 iter_axes = [ 5; 6; 8 ];
-                dst = { product.dst with strides = [ 0; 8; 1 ] };
+                mode = accumulating [0];
+                dst = fixture product.dst.base [ 0; 8; 1 ];
                 expr = Mul (load 0 [ 1; 5; 0 ], load 1 [ 8; 0; 1 ]);
               }
               (permute product [ 2; 0; 1 ]));
@@ -266,7 +278,7 @@ let cases =
               {
                 point with
                 iter_axes = [ 3; 2 ];
-                dst = { point.dst with strides = [ 1; 3 ] };
+                dst = fixture point.dst.base [ 1; 3 ];
                 expr =
                   Relu
                     (Add
@@ -297,9 +309,9 @@ let cases =
             let k =
               {
                 scalar with
-                mode = Accumulate;
+                mode = accumulating [0;1];
                 iter_axes = [ 1; 3 ];
-                dst = { scalar.dst with strides = [ 0; 0 ] };
+                dst = fixture scalar.dst.base [ 0; 0 ];
                 expr = load 0 [ 3; 1 ];
               }
             in
@@ -322,9 +334,9 @@ let cases =
             let sum =
               {
                 point with
-                mode = Accumulate;
+                mode = accumulating [1];
                 dst_shape = [ 2 ];
-                dst = { point.dst with strides = [ 1; 0 ] };
+                dst = fixture point.dst.base [ 1; 0 ];
                 expr = load 0 [ 0; 1 ];
               }
             in
@@ -336,9 +348,9 @@ let cases =
             let sum =
               {
                 scalar with
-                mode = Accumulate;
+                mode = accumulating [0;1];
                 iter_axes = [ 2; 3 ];
-                dst = { scalar.dst with strides = [ 0; 0 ] };
+                dst = fixture scalar.dst.base [ 0; 0 ];
                 expr = load 0 [ 3; 1 ];
               }
             in
@@ -361,7 +373,7 @@ let cases =
               {
                 point with
                 iter_axes = [ 1; 2; 3 ];
-                dst = { point.dst with strides = [ 6; 3; 1 ] };
+                dst = fixture point.dst.base [ 6; 3; 1 ];
                 expr =
                   Relu
                     (Add
@@ -374,7 +386,8 @@ let cases =
               {
                 product with
                 iter_axes = [ 6; 8; 5; 1 ];
-                dst = { product.dst with strides = [ 8; 1; 0; 0 ] };
+                mode = accumulating [2;3];
+                dst = fixture product.dst.base [ 8; 1; 0; 0 ];
                 expr = Mul (load 0 [ 5; 0; 1; 1 ], load 1 [ 0; 1; 8; 8 ]);
               }
               (split product ~axis:2 ~factor:1));
@@ -389,7 +402,7 @@ let cases =
               {
                 product with
                 iter_axes = [ 3; 2; 5; 2; 4 ];
-                dst = { product.dst with strides = [ 16; 4; 0; 8; 1 ] };
+                dst = fixture product.dst.base [ 16; 4; 0; 8; 1 ];
                 expr = Mul (load 0 [ 10; 0; 1; 5; 0 ], load 1 [ 0; 4; 8; 0; 1 ]);
               }
               (tile product));
@@ -535,9 +548,9 @@ let cases =
       ] );
     ("6E", [
       test "two views share one original allocation" (fun () ->
-          let a strides = Load {base=`Node 7; strides} in
+          let a strides = Load (fixture (`Node 7) strides) in
           let k = {point with dst_shape=[2;2]; iter_axes=[2;2];
-                   dst={point.dst with strides=[2;1]}; expr=Add(a [2;1], a [1;2])} in
+                   dst=fixture point.dst.base [2;1]; expr=Add(a [2;1], a [1;2])} in
           let p = outlined k [`Node 7, 8] [8]
               {k with expr=Add(load 0 [2;1], load 0 [1;2])} in
           let code = emit ~plan:[k.dst.base,0] p in
@@ -545,7 +558,7 @@ let cases =
           Alcotest.(check (list (list (array (float 0.))))) "A plus its transpose"
             [[[|2.;7.;7.;18.|]]] result);
       test "node 7 and slot 7 differ; left load gets slot zero" (fun () ->
-          let k = {product with expr=Mul(Load {base=`Node 7;strides=[5;0;1]},load 7 [0;1;8])} in
+          let k = {product with expr=Mul(Load (fixture (`Node 7) [5;0;1]),load 7 [0;1;8])} in
           ignore (outlined k [`Slot 7,40; `Node 7,30] [30;40] product));
       test "nested activation and broadcast preserve strides" (fun () ->
           let k = {point with expr=Relu (Add(load 9 [1;2], Mul(Positive(load 3 [0;1]),Const 2.)))} in
@@ -564,7 +577,7 @@ let cases =
     ("6G", [
       test "equal shapes, different tags, shuffled decisions and repeated outputs" (fun () ->
           let other = {product with dst={product.dst with base=`Node 9}} in
-          let out = [6;8], {product.dst with strides=[8;1]} in
+          let out = [6;8], fixture product.dst.base [8;1] in
           let p = {kernels=[product;point;other]; outputs=[out;out]} in
           let q = Tune.compose [`Node 9,Blocked(1,4); `Node 0,Blocked(2,2)] p in
           Alcotest.(check (list kernel)) "schedule by destination, retain execution order"
