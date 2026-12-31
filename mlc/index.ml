@@ -96,7 +96,7 @@ let permute (dst_perm : int list) (dst : t list) : t list =
 
 let expand ~(src : Tensor.shape) (coords : t list) : t list =
   List.drop (List.length coords - List.length src) coords
-  |> List.map2 (fun d c -> if d == 1 then int 0 else c) src
+  |> List.map2 (fun d c -> if d = 1 then int 0 else c) src
 
 (* Inclusive endpoints. *)
 let bounds (_ : Tensor.shape) (_ : t) : int * int = failwith "7B4: bounds"
