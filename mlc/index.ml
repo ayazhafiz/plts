@@ -8,6 +8,12 @@ type t =
   | Mod of t * int
 [@@deriving show]
 
+let int n = Int n
+let axis i = Axis i
+let add m n = Add (m, n)
+let scale m n = Scale (m, n)
+let div m n = Div (m, n)
+let mod_ m n = Mod (m, n)
 let valid_denom d = if d <= 0 then invalid_arg "must be >0"
 
 let eval (ns : int list) (t : t) : int =
@@ -62,9 +68,26 @@ let emit (vs : string list) (t : t) : string =
    Each axis of extent d and canonical stride s gets (p / s) % d.
    At [4;2], p = 18, giving [1;1;2]. Even for a transposed source these
    are logical coordinates; the preceding view handles its own mapping. *)
-let reshape ~src:(_ : Tensor.shape) ~dst:(_ : Tensor.shape) (_ : t list) :
+let reshape ~(src : Tensor.shape) ~(dst : Tensor.shape) (dst_coords : t list) :
     t list =
-  failwith "7B3: reshape coordinates"
+  let src_strides = Tensor.strides src and dst_strides = Tensor.strides dst in
+  (* consider reshape ~src:[3;2] ~dst:[6] [Axis 0]
+       src_strides = [2; 1]; dst_strides = [1]
+        raveled to dst is ravel = (Axis 0) * 1
+       *)
+  let ravel =
+    List.map2 scale dst_coords dst_strides |> List.fold_left add (int 0)
+  in
+  (* unravel is coord_i = \floor (ravel/s_i) % mod d_i
+       where
+       axis  dimension  stride
+       0     3          2
+       1     2          1
+     *)
+  let unravel_coords =
+    List.map2 (fun si di -> mod_ (div ravel si) di) src_strides src
+  in
+  unravel_coords
 
 let permute (_ : int list) (_ : t list) : t list =
   failwith "7B3: permute coordinates"
