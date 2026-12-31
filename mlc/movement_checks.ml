@@ -167,13 +167,28 @@ let cases = [
       let open Index in simplified [4] (Mod (Add (Int 0, Axis 0),4)) (Axis 0));
     test "quotient below divisor is zero" (fun () ->
       let open Index in simplified [4] (Div (Axis 0,4)) (Int 0));
-    test "the last iteration wraps" (fun () ->
+    test "remainder wraps on the last iteration" (fun () ->
       let open Index in
-      let check e want = Alcotest.(check (list int)) (show e) want
-        (List.init 5 (fun i -> eval [i] (simplify [5] e))) in
-      check (Mod (Axis 0,4)) [0;1;2;3;0]; check (Div (Axis 0,4)) [0;0;0;0;1]);
+      let e = simplify [5] (Mod (Axis 0,4)) in
+      Alcotest.(check (list int)) "i % 4" [0;1;2;3;0] (List.init 5 (fun i -> eval [i] e)));
     test "recover a split index" (fun () ->
-      let open Index in simplified [23] (Add (Scale (Div (Axis 0,5),5), Mod (Axis 0,5))) (Axis 0)) ];
+      let open Index in simplified [23] (Add (Scale (Div (Axis 0,5),5), Mod (Axis 0,5))) (Axis 0));
+    test "quotient changes on the last iteration" (fun () ->
+      let open Index in
+      let e = simplify [5] (Div (Axis 0,4)) in
+      Alcotest.(check (list int)) "i / 4" [0;0;0;0;1] (List.init 5 (fun i -> eval [i] e)));
+    test "a non-unit stride survives simplification" (fun () ->
+      let open Index in
+      let e = simplify [5] (Scale (Axis 0,3)) in
+      Alcotest.(check int) "3*i at i=4" 12 (eval [4] e));
+    test "a quotient and remainder with different divisors cannot cancel" (fun () ->
+      let open Index in
+      let e = simplify [10] (Add (Scale (Div (Axis 0,3),3), Mod (Axis 0,4))) in
+      Alcotest.(check int) "3*(7/3) + 7%4" 9 (eval [7] e));
+    test "a quotient and remainder of different axes cannot cancel" (fun () ->
+      let open Index in
+      let e = simplify [10;8] (Add (Scale (Div (Axis 0,3),3), Mod (Axis 1,3))) in
+      Alcotest.(check int) "3*(7/3) + 5%3" 8 (eval [7;5] e)) ];
   "7B5", [
     test "one consumer of a flattened transpose" (fun () ->
       compare_lowerings [2;3] (relu (reshape (transpose x) [6])) [|1.;4.;2.;5.;3.;6.|] ());
