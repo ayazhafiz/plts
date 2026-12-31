@@ -74,7 +74,7 @@ let reshape ~(src : Tensor.shape) ~(dst : Tensor.shape) (dst_coords : t list) :
   (* consider reshape ~src:[3;2] ~dst:[6] [Axis 0]
        src_strides = [2; 1]; dst_strides = [1]
         raveled to dst is ravel = (Axis 0) * 1
-       *)
+  *)
   let ravel =
     List.map2 scale dst_coords dst_strides |> List.fold_left add (int 0)
   in
@@ -83,7 +83,7 @@ let reshape ~(src : Tensor.shape) ~(dst : Tensor.shape) (dst_coords : t list) :
        axis  dimension  stride
        0     3          2
        1     2          1
-     *)
+  *)
   let unravel_coords =
     List.map2 (fun si di -> mod_ (div ravel si) di) src_strides src
   in
@@ -99,5 +99,31 @@ let expand ~(src : Tensor.shape) (coords : t list) : t list =
   |> List.map2 (fun d c -> if d = 1 then int 0 else c) src
 
 (* Inclusive endpoints. *)
-let bounds (_ : Tensor.shape) (_ : t) : int * int = failwith "7B4: bounds"
-let simplify (_ : Tensor.shape) (_ : t) : t = failwith "7B4: simplify"
+let analyze (shape : Tensor.shape) (t : t) : t * (int * int) =
+  let zero = (int 0, (0, 0)) in
+  let rec go t =
+    match t with
+    | Int n -> (t, (n, n))
+    | Axis i -> (t, (0, List.nth shape i - 1))
+    | Add (m, n) -> (
+        match (go m, go n) with
+        | m, (_, (0, 0)) | (_, (0, 0)), m -> m
+        | (m, (l, u)), (n, (l', u')) -> (add m n, (l + l', u + u')))
+    | Scale (m, 1) -> go m
+    | Scale (_, 0) -> zero
+    | Scale (m, n) ->
+        let m, (l, u) = go m in
+        (m, (l * n, u * n))
+    | Div (m, 1) -> go m
+    | Div (m, n) ->
+        let m, (l, u) = go m in
+        if u < n then zero else (m, (l / n, u / n))
+    | Mod (_, 1) -> zero
+    | Mod (m, n) ->
+        let m, (l, u) = go m in
+        if u < n then (m, (l, u)) else (m, (0, u - 1))
+  in
+  go t
+
+let bounds (shape : Tensor.shape) (t : t) : int * int = analyze shape t |> snd
+let simplify (shape : Tensor.shape) (t : t) : t = analyze shape t |> fst
