@@ -101,10 +101,11 @@ let expand ~(src : Tensor.shape) (coords : t list) : t list =
 (* Inclusive endpoints. *)
 let analyze (shape : Tensor.shape) (t : t) : t * (int * int) =
   let zero = (int 0, (0, 0)) in
+  let shape = Array.of_list shape in
   let rec go t =
     match t with
     | Int n -> (t, (n, n))
-    | Axis i -> (t, (0, List.nth shape i - 1))
+    | Axis i -> (t, (0, shape.(i) - 1))
     | Add (m, n) -> (
         match (go m, go n) with
         | m, (_, (0, 0)) | (_, (0, 0)), m -> m
