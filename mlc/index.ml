@@ -94,8 +94,9 @@ let permute (dst_perm : int list) (dst : t list) : t list =
   List.iter2 (fun i e -> src.(i) <- e) dst_perm dst;
   Array.to_list src
 
-let expand ~src:(_ : Tensor.shape) (_ : t list) : t list =
-  failwith "7B3: expand coordinates"
+let expand ~(src : Tensor.shape) (coords : t list) : t list =
+  List.drop (List.length coords - List.length src) coords
+  |> List.map2 (fun d c -> if d == 1 then int 0 else c) src
 
 (* Inclusive endpoints. *)
 let bounds (_ : Tensor.shape) (_ : t) : int * int = failwith "7B4: bounds"
