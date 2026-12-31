@@ -89,8 +89,10 @@ let reshape ~(src : Tensor.shape) ~(dst : Tensor.shape) (dst_coords : t list) :
   in
   unravel_coords
 
-let permute (_ : int list) (_ : t list) : t list =
-  failwith "7B3: permute coordinates"
+let permute (dst_perm : int list) (dst : t list) : t list =
+  let src = Array.init (List.length dst) (fun _ -> int (-1)) in
+  List.iter2 (fun i e -> src.(i) <- e) dst_perm dst;
+  Array.to_list src
 
 let expand ~src:(_ : Tensor.shape) (_ : t list) : t list =
   failwith "7B3: expand coordinates"
