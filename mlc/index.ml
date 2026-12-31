@@ -158,6 +158,19 @@ let substitute (coords : t list) (address : t) : t =
   in
   go address
 
-(* 7B52. Ask about one axis. None means the step is unknown. *)
-let step (_axis : int) (_address : t) : int option =
-  failwith "7B52: estimate one axis"
+(* 7B52. Returns the step about one axis. `None` means the step is unknown. *)
+let step (axis : int) (address : t) : int option =
+  let combine op a b =
+    match (a, b) with
+    | None, _ | _, None -> None
+    | Some m, Some n -> Some (op m n)
+  in
+  let rec go = function
+    | Int n -> Some n
+    | Axis i -> if i = axis then Some 1 else Some 0
+    | Add (m, n) -> combine ( + ) (go m) (go n)
+    | Scale (m, n) -> combine ( * ) (go m) (Some n)
+    | Div (m, n) | Mod (m, n) ->
+        Option.bind (go m) (fun m -> if m mod n = 0 then Some (m / n) else None)
+  in
+  go address
