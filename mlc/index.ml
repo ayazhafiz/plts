@@ -107,8 +107,8 @@ let simplify_add a b =
   match (a.expr, b.expr) with
   | Int 0, _ -> b
   | _, Int 0 -> a
-  | Scale (Div (x, d), s), Mod (y, m)
-  | Mod (y, m), Scale (Div (x, d), s) when d = s && d = m && x = y ->
+  | (Scale (Div (x, d), s), Mod (y, m) | Mod (y, m), Scale (Div (x, d), s))
+    when d = s && d = m && x = y ->
       (* The sum's bounds still cover x, without another walk over x. *)
       ranged x (a.lo + b.lo) (a.hi + b.hi)
   | _ -> ranged (Add (a.expr, b.expr)) (a.lo + b.lo) (a.hi + b.hi)
@@ -146,8 +146,17 @@ let bounds shape t =
 let simplify shape t = (analyze shape t).expr
 
 (* 7B51. Each old axis has a replacement in the new loop's vocabulary. *)
-let substitute (_coords : t list) (_address : t) : t =
-  failwith "7B51: substitute simultaneously"
+let substitute (coords : t list) (address : t) : t =
+  (* replace coordinate expressions in the address. *)
+  let rec go = function
+    | Int n -> Int n
+    | Axis i -> List.nth coords i
+    | Add (m, n) -> Add (go m, go n)
+    | Scale (m, n) -> Scale (go m, n)
+    | Div (m, n) -> Div (go m, n)
+    | Mod (m, n) -> Mod (go m, n)
+  in
+  go address
 
 (* 7B52. Ask about one axis. None means the step is unknown. *)
 let step (_axis : int) (_address : t) : int option =
