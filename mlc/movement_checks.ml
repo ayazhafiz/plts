@@ -242,7 +242,19 @@ let cases = [
     test "simplification exposes a unit step" (fun () ->
       let open Index in
       Alcotest.(check (option int)) "i % 4" (Some 1)
-        (step 0 (simplify [4] (Mod (Axis 0,4))))) ];
+        (step 0 (simplify [4] (Mod (Axis 0,4)))));
+    test "a constant offset changes the starting address only" (fun () ->
+      let open Index in
+      Alcotest.(check (option int)) "3*i + 7" (Some 3)
+        (step 0 (Add (Scale (Axis 0,3), Int 7))));
+    test "a whole number of periods advances the quotient" (fun () ->
+      let open Index in
+      Alcotest.(check (option int)) "(8*i + j) / 4" (Some 2)
+        (step 0 (Div (Add (Scale (Axis 0,8), Axis 1),4))));
+    test "a whole number of periods preserves the remainder" (fun () ->
+      let open Index in
+      Alcotest.(check (option int)) "(8*i + j) % 4" (Some 0)
+        (step 0 (Mod (Add (Scale (Axis 0,8), Axis 1),4)))) ];
   "7B53", [
     test "a singleton output axis can disappear from the address" (fun () ->
       let open Loops in
